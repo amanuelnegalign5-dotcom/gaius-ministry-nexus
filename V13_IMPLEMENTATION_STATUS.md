@@ -27,6 +27,9 @@ Based on GAI-POL-01 / GAI-SOP-006 and GAI-FRM-SAF-001:
 
 ### Finance requisition and payment-control workflow
 Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisition form:
+- Finance staff / Directors can record donor gifts only with donor identity, source details, ETB amount, official bank transaction reference and received date. Restricted gifts require a stated purpose and written donor restriction reference.
+- Donor source vetting and official receipt issuance are separate actions and must be performed by people other than the original recorder; the receipt number is unique. A cleared restricted gift creates a restricted-fund code.
+- Restricted expenses must reference an active restricted fund and an approved budget line; Finance review requires an explicit confirmation that the expense matches the donor restriction.
 - Directors can create annual budget lines and record Board approval against a resolution reference. Budgeted requisitions must select an approved line; the service checks center, category, fund type/code and remaining budget before accepting the request. Pending non-rejected requests reserve budget capacity.
 - Active users can submit ETB requisitions with vendor, purpose, center (where available), approved budget line (when budgeted), and restricted/unrestricted fund designation.
 - `admin_finance` (or a Director) records finance review and an invoice/receipt reference; requester cannot review their own request.
@@ -52,7 +55,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 
 ### Finance
 - This is a requisition/control workflow, **not a full accounting system or general ledger**. It does not post double-entry transactions, maintain a chart of accounts, verify a budget line against an approved annual budget, reconcile restricted-fund balances, or produce statutory financial statements.
-- Budget line approvals are recorded against a Board resolution reference; the application does not ingest or independently verify Board minutes. Restricted-fund codes are matched to budget lines but are not reconciled against donor agreements or bank accounts.
+- Budget line approvals are recorded against a Board resolution reference; the application does not ingest or independently verify Board minutes. Restricted-fund codes are matched to receipted restricted gifts and budget lines, but donor agreements and external bank accounts are not independently reconciled.
 - Invoice/receipt references are recorded, but file evidence upload is not part of this slice.
 - The ETB 10,000 petty-cash float ceiling, petty-cash replenishment, cash counts, advances and settlement process are not yet implemented; only the ETB 2,000 single-item limit is enforced here.
 - The current role model does not represent every Deputy Director, Finance Manager, Finance Committee and Board approval tier. Amounts beyond supported authority are blocked for offline Board approval; supported lower tiers may use a higher Director approval than the minimum authority in the DOA.
@@ -73,7 +76,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 
 - Full chart of accounts, double-entry ledger, budget-to-actual reporting and variance analysis, restricted-fund reconciliation, petty-cash float and advance settlement.
 - Monthly bank reconciliation, quarterly budget execution review and external audit workflow.
-- Donor/grant management and Donor Bill of Rights reporting.
+- Full donor/grant CRM, donor contact preferences, Donor Bill of Rights acknowledgement and donor reporting.
 - Board agenda, minutes, resolutions and compliance register.
 - Full 42-month membership/disciple lifecycle and alumni consent.
 - Complete MEAL outcome model and executive dashboard.
