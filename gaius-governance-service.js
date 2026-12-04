@@ -147,6 +147,42 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   next.updatedAt=at;next.version=r.version+1;
   db.put('safeguarding_cases',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
+ if(action==='finance.donation.submit'){
+  check(director(u)||u.role==='admin_finance','financeAuthorityRequired',403);
+  const donorName=str(p.donorName,180),donorType=str(p.donorType),source=str(p.source,1000),amount=Number(p.amount),fundType=str(p.fundType);
+  check(donorName.length>=2&&['individual','organization'].includes(donorType)&&source.length>=5,'donorDetailsRequired',400);
+  check(Number.isFinite(amount)&&amount>0&&amount<=100000000,'donationAmountInvalid',400);
+  check(['restricted','unrestricted'].includes(fundType),'fundTypeInvalid',400);
+  const purpose=str(p.purpose,1000),restrictionRef=str(p.donorRestrictionReference,160),bankReference=str(p.bankReference,160),receivedOn=str(p.receivedOn);
+  check(date(receivedOn)&&bankReference.length>=3,'officialBankReceiptRequired',400);
+  check(fundType!=='restricted'||purpose.length>=8&&restrictionRef.length>=3,'donorRestrictionRequired',400);
+  const id=idFactory(),at=new Date(now).toISOString();
+  db.put('finance_donations',{id,reference:'DON-'+id.slice(0,8).toUpperCase(),donorName,donorType,source,amount:Math.round(amount*100)/100,currency:'ETB',fundType,purpose,donorRestrictionReference:restrictionRef,bankReference,receivedOn,status:'pending_vetting',recordedBy:u.id,recordedAt:at,version:1});
+  audit(action,id);return {reference:'DON-'+id.slice(0,8).toUpperCase()};
+ }
+ if(action==='finance.donation.vet'){
+  check(director(u)||u.role==='admin_finance','financeAuthorityRequired',403);
+  const r=db.one('finance_donations',str(p.id));check(r,'missing',404);check(r.version===p.version,'conflict',409);
+  check(r.status==='pending_vetting'&&r.recordedBy!==u.id,'donationVettingConflict',403);
+  check(['cleared','rejected'].includes(str(p.result)),'donationVettingResultInvalid',400);
+  const sourceCheckReference=str(p.sourceCheckReference,160);check(sourceCheckReference.length>=3,'donorSourceCheckRequired',400);
+  const next={...r,status:p.result==='cleared'?'cleared':'rejected',vettedBy:u.id,vettedAt:new Date(now).toISOString(),sourceCheckReference,vettingNote:str(p.vettingNote,1000),version:r.version+1};
+  db.put('finance_donations',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
+ if(action==='finance.donation.receipt'){
+  check(director(u)||u.role==='admin_finance','financeAuthorityRequired',403);
+  const r=db.one('finance_donations',str(p.id));check(r,'missing',404);check(r.version===p.version,'conflict',409);
+  check(r.status==='cleared'&&r.recordedBy!==u.id&&r.vettedBy!==u.id,'donationReceiptSeparationRequired',403);
+  const receiptNumber=str(p.receiptNumber,120);check(receiptNumber.length>=3,'officialReceiptRequired',400);
+  check(!db.all('finance_donations').some(x=>x.id!==r.id&&x.receiptNumber===receiptNumber),'receiptNumberDuplicate',409);
+  let fundCode='';
+  if(r.fundType==='restricted'){
+   fundCode='RF-'+r.id.slice(0,8).toUpperCase();
+   db.put('finance_funds',{id:idFactory(),fundCode,donationId:r.id,donorName:r.donorName,purpose:r.purpose,receivedAmount:r.amount,currency:'ETB',status:'active',createdAt:new Date(now).toISOString()});
+  }
+  const next={...r,status:'receipted',receiptNumber,receiptedBy:u.id,receiptedAt:new Date(now).toISOString(),fundCode,version:r.version+1};
+  db.put('finance_donations',next);audit(action,r.id);return {id:r.id,version:next.version,fundCode};
+ }
  if(action==='finance.budget.create'){
   check(director(u),'financeAuthorityRequired',403);
   const amount=Number(p.amount),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
@@ -157,6 +193,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(['operational','capital'].includes(category),'budgetCategoryInvalid',400);
   const fundType=str(p.fundType)||'unrestricted',fundCode=str(p.fundCode,120);
   check(['restricted','unrestricted'].includes(fundType)&& (fundType!=='restricted'||fundCode.length>=2),'budgetFundInvalid',400);
+  if(fundType==='restricted'){const fund=db.all('finance_funds').find(x=>x.fundCode===fundCode&&x.status==='active');check(!!fund,'restrictedFundNotFound',400);check(str(p.purpose,1000).length>=8,'restrictedBudgetPurposeRequired',400);}
   const id=idFactory(),at=new Date(now).toISOString();
   db.put('finance_budgets',{id,name,year,category,centerId,region:c?.region||region(u),department:str(p.department),amount:Math.round(amount*100)/100,currency:'ETB',fundType,fundCode,purpose:str(p.purpose,1000),status:'draft',createdBy:u.id,createdAt:at,version:1});
   audit(action,id);return {id};
@@ -166,6 +203,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   const b=db.one('finance_budgets',str(p.id));check(b,'missing',404);
   check(b.version===p.version,'conflict',409);check(b.status==='draft','budgetNotDraft',400);
   const reference=str(p.boardResolutionReference,120);check(reference.length>=3,'boardResolutionRequired',400);
+  if(b.fundType==='restricted'){const fund=db.all('finance_funds').find(x=>x.fundCode===b.fundCode&&x.status==='active');check(!!fund,'restrictedFundNotFound',400);const allocated=db.all('finance_budgets').filter(x=>x.id!==b.id&&x.status==='approved'&&x.fundCode===b.fundCode).reduce((n,x)=>n+x.amount,0);check(allocated+b.amount<=fund.receivedAmount,'restrictedFundBudgetExceeded',400);}
   const next={...b,status:'approved',boardResolutionReference:reference,approvedBy:u.id,approvedAt:new Date(now).toISOString(),version:b.version+1};
   db.put('finance_budgets',next);audit(action,b.id);return {id:b.id,version:next.version};
  }
@@ -184,7 +222,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
   const ownCenter=resolveCenter(u)?.id||'';
   const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||r.signatoryPolicy?.some(x=>x.id===u.id)&&['approved','paid'].includes(r.status)||my&&['approved','paid'].includes(r.status)||senior(u)&&r.centerId===ownCenter&&r.budgeted&&r.amount<=20000);
-  return {records:records.map(r=>({...r,mySignatoryGroup:r.signatoryPolicy?.find(x=>x.id===u.id)?.group||my?.group||'',budgetName:db.one('finance_budgets',r.budgetId)?.name||'',requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),budgets:db.all('finance_budgets').filter(b=>director(u)||u.role==='admin_finance'||(ownCenter&&b.centerId===ownCenter)).map(b=>({...b,usedAmount:db.all('finance_records').filter(r=>r.budgetId===b.id&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0)})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
+  return {records:records.map(r=>({...r,mySignatoryGroup:r.signatoryPolicy?.find(x=>x.id===u.id)?.group||my?.group||'',budgetName:db.one('finance_budgets',r.budgetId)?.name||'',requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),budgets:db.all('finance_budgets').filter(b=>director(u)||u.role==='admin_finance'||(ownCenter&&b.centerId===ownCenter)).map(b=>({...b,usedAmount:db.all('finance_records').filter(r=>r.budgetId===b.id&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0)})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||'',donations:director(u)||u.role==='admin_finance'?db.all('finance_donations').map(r=>({...r,recorderName:db.one('users',r.recordedBy)?.name||'',vetterName:db.one('users',r.vettedBy)?.name||'',receipterName:db.one('users',r.receiptedBy)?.name||''})):[],funds:director(u)||u.role==='admin_finance'?db.all('finance_funds').map(f=>{const spent=db.all('finance_records').filter(r=>r.fundCode===f.fundCode&&r.status==='paid').reduce((n,r)=>n+r.amount,0);const allocated=db.all('finance_budgets').filter(b=>b.fundCode===f.fundCode&&b.status==='approved').reduce((n,b)=>n+b.amount,0);return {...f,spentAmount:spent,allocatedAmount:allocated,availableBalance:f.receivedAmount-spent,unallocatedBalance:f.receivedAmount-allocated};}):[]};
  }
  if(action==='finance.submit'){
   const amount=Number(p.amount),category=str(p.category),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
@@ -196,6 +234,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(!p.budgeted||budgetedBudget?.status==='approved','approvedBudgetRequired',400);
   const fundType=str(p.fundType)||'unrestricted';check(['restricted','unrestricted'].includes(fundType),'fundTypeInvalid',400);
   const fundCode=str(p.fundCode,120);check(fundType!=='restricted'||fundCode.length>=2,'restrictedFundCodeRequired',400);
+  if(fundType==='restricted'){check(!!db.all('finance_funds').find(x=>x.fundCode===fundCode&&x.status==='active'),'restrictedFundNotFound',400);check(p.budgeted===true,'restrictedFundMustBeBudgeted',400);}
   if(p.budgeted){check(budgetedBudget.category===category&&budgetedBudget.fundType===fundType&&budgetedBudget.fundCode===fundCode,'budgetMismatch',400);check((budgetedBudget.centerId||'')===centerId,'budgetCenterMismatch',400);check(!budgetedBudget.department||budgetedBudget.department===str(p.department||u.department),'budgetDepartmentMismatch',400);const used=db.all('finance_records').filter(r=>r.budgetId===budgetId&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0);check(used+amount<=budgetedBudget.amount,'budgetExceeded',400);}
   const budgetReference=p.budgeted?budgetedBudget.name+' / '+budgetedBudget.year:str(p.budgetReference,120);
   if(category==='petty_cash')check(amount<=2000,'pettyCashSingleExpenseLimit',400);
@@ -210,7 +249,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(u.role==='admin_finance'||director(u),'financeReviewerRequired',403);
   check(r.status==='requested'&&r.requesterId!==u.id,'financeReviewConflict',403);
   const receiptRef=str(p.receiptRef,160);check(receiptRef.length>=3,'receiptReferenceRequired',400);
-  const next={...r,status:'verified',reviewerId:u.id,receiptRef,reviewNote:str(p.reviewNote,1000),updatedAt:new Date(now).toISOString(),version:r.version+1};
+  if(r.fundType==='restricted')check(p.restrictedPurposeConfirmed===true,'restrictedPurposeCheckRequired',400);
+  const next={...r,status:'verified',reviewerId:u.id,receiptRef,reviewNote:str(p.reviewNote,1000),restrictedPurposeConfirmed:r.fundType==='restricted'?true:false,updatedAt:new Date(now).toISOString(),version:r.version+1};
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
  if(action==='finance.coApprove'){
