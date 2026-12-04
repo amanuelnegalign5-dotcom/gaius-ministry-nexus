@@ -159,7 +159,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const row={id:old?.id||idFactory(),kind,region:reg,centerId:kind==='center'?'':centerId,ownerId:old?.ownerId||u.id,version:(old?.version||0)+1,updatedAt:new Date(now).toISOString(),createdAt:old?.createdAt||new Date(now).toISOString(),name:str(p.name),status:str(p.status)||'active'};
  check(canWrite({...row,mentorId:old?.mentorId||str(p.mentorId)},old?'edit':'create'));
  if(old)check(canView(old)||canWrite(old,'edit'));
- if(['child','mentee','attendance'].includes(kind)||centerId)check(c&&c.region===reg,'centerInvalid',400);
+ if(kind==='readiness')check(!!centerId,'readinessCenterRequired',400);
+ if(['child','mentee','attendance','readiness'].includes(kind)||centerId)check(c&&c.region===reg,'centerInvalid',400);
  check(row.name,'nameRequired',400);
  if(kind==='center'){
   row.country=str(p.country,2).toUpperCase();row.city=str(p.city);row.direction=str(p.direction);row.level=str(p.level);
