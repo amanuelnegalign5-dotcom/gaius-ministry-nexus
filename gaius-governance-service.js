@@ -199,7 +199,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='finance.approve'){
   const r=db.one('finance_records',str(p.id));check(r,'missing',404);
-  check(r.version===p.version,'conflict',409);check(director(u),'financeApproverRequired',403);
+  check(r.version===p.version,'conflict',409);check(director(u)||(senior(u)&&r.centerId&&resolveCenter(u)?.id===r.centerId&&r.budgeted&&r.amount<=20000),'financeApproverRequired',403);
   check(r.status==='verified'||r.status==='co_approved','financeNotVerified',400);
   check(u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
   if(r.category==='capital'&&r.amount>250000)fail('boardApprovalRequired',403);
