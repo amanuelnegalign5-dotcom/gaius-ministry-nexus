@@ -100,6 +100,51 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const audit=(event,target)=>db.put('audit',{id:idFactory(),actorId:u.id,action:event,target,at:new Date(now).toISOString()});
  const safeRecord=r=>{const {photoId,...rest}=r;return {...rest,hasPhoto:!!photoId,actions:{edit:canWrite(r,'edit'),photo:canPhoto(r),setPhoto:canPhoto(r)&&canWrite(r,'edit')}};};
  check(live(u));
+ if(action==='safeguarding.submit'){
+  // Tier 4 intake is stored outside governance_records and is never exposed by governance.list.
+  const centerId=str(p.centerId), c=centerId?centers().find(x=>x.id===centerId):null;
+  check(!centerId||!!c,'centerInvalid',400);
+  const incidentDate=str(p.incidentDate);
+  check(date(incidentDate),'dateInvalid',400);
+  const categories=['abuse','exploitation','neglect','boundary_violation','unsafe_environment','retaliation','other'];
+  check(categories.includes(str(p.category)),'categoryInvalid',400);
+  check(typeof p.immediateSafety==='boolean','immediateSafetyRequired',400);
+  const narrative=str(p.narrative,4000);check(narrative.length>=10,'reportDetailsRequired',400);
+  const id=idFactory(),at=new Date(now).toISOString();
+  db.put('safeguarding_cases',{id,caseRef:'SAF-'+id.slice(0,8).toUpperCase(),centerId,region:c?.region||'',incidentDate,category:str(p.category),immediateSafety:p.immediateSafety,narrative,reporterId:u.id,reportedAt:at,status:'reported',severity:'unassessed',assignedFocalId:'',assignedInvestigatorId:'',retaliationRisk:false,closureSummary:'',history:[{at,actorId:u.id,event:'reported',note:'Initial confidential report received'}],version:1});
+  audit(action,id);return {caseRef:'SAF-'+id.slice(0,8).toUpperCase()};
+ }
+ if(action==='safeguarding.list'){
+  const cases=db.all('safeguarding_cases').filter(r=>director(u)||r.assignedFocalId===u.id||r.assignedInvestigatorId===u.id);
+  return {cases:cases.map(r=>({...r,reporterId:director(u)?r.reporterId:undefined,history:r.history||[]}))};
+ }
+ if(action==='safeguarding.update'){
+  const r=db.one('safeguarding_cases',str(p.id));check(r,'missing',404);
+  const isDirector=director(u),isFocal=r.assignedFocalId===u.id,isInvestigator=r.assignedInvestigatorId===u.id;
+  check(isDirector||isFocal||isInvestigator,'forbidden');
+  check(r.version===p.version,'conflict',409);
+  const next={...r},at=new Date(now).toISOString(),note=str(p.note,2000);
+  if(isDirector){
+   if(p.severity!==undefined){check(['critical','high','moderate','low'].includes(p.severity),'severityInvalid',400);next.severity=p.severity;}
+   if(p.assignedFocalId!==undefined){const a=db.one('users',str(p.assignedFocalId));check(live(a)&&a.id!==r.reporterId,'focalInvalid',400);next.assignedFocalId=a.id;}
+   if(p.assignedInvestigatorId!==undefined){const a=db.one('users',str(p.assignedInvestigatorId));check(live(a)&&a.id!==r.reporterId&&a.id!==(p.assignedFocalId||r.assignedFocalId),'investigatorInvalid',400);next.assignedInvestigatorId=a.id;}
+   if(p.retaliationRisk!==undefined){check(typeof p.retaliationRisk==='boolean','retaliationRiskInvalid',400);next.retaliationRisk=p.retaliationRisk;}
+  }
+  if(p.status!==undefined){
+   const status=str(p.status);
+   if(isDirector){check(['triaged','support_active','investigation','action_referral','closed'].includes(status),'caseStatusInvalid',400);}
+   else if(isFocal){check(status==='support_active'&&['triaged','support_active'].includes(r.status),'caseStatusInvalid',403);}
+   else if(isInvestigator){check(status==='investigation'&&['support_active','investigation'].includes(r.status),'caseStatusInvalid',403);}
+   if(status==='triaged')check(next.severity!=='unassessed'&&!!next.assignedFocalId,'triageIncomplete',400);
+   if(status==='investigation')check(!!next.assignedInvestigatorId&&next.assignedInvestigatorId!==next.assignedFocalId,'independentInvestigatorRequired',400);
+   if(status==='closed')check(note.length>=10,'closureSummaryRequired',400);
+   next.status=status;if(status==='closed')next.closureSummary=note;
+  }
+  check(note.length<=2000,'noteInvalid',400);
+  next.history=[...(r.history||[]),{at,actorId:u.id,event:p.status?str(p.status):'case_updated',note}].slice(-100);
+  next.updatedAt=at;next.version=r.version+1;
+  db.put('safeguarding_cases',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
  if(action==='governance.list'){
   const records=all().filter(canView).map(safeRecord);
   const targets=kind=>[...(kind==='center'?[]:centers().map(c=>({region:c.region,centerId:c.id,name:[c.direction,c.name].filter(Boolean).join(' — ')}))),...['center','project','committee','meeting','progress'].includes(kind)?['country','international'].map(region=>({region,centerId:''})):[]];
