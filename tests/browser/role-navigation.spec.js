@@ -239,6 +239,7 @@ test('Finance and Safeguarding workspaces render and submit through shared comma
  });
  await page.addInitScript(()=>{localStorage.gLang='en';sessionStorage.setItem('gaius.v10.session:'+location.origin+'/mock-api','synthetic-token');});
  await page.goto('http://127.0.0.1:4173/index.html');
+ await page.locator('#v11launch').click();
  await expect(page.locator('#gaiusV11 .v11nav')).toBeVisible();
  await page.locator('#gaiusV11 [data-section="governance"]').click();
  await page.locator('#governancePanel').getByRole('button',{name:'Finance & expenses'}).click();
