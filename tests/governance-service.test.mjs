@@ -53,7 +53,7 @@ test('safeguarding intake is Tier 4 isolated and follows assigned case workflow'
  assert.equal(x.call('h','safeguarding.list').cases.length,1);
  assert.equal(x.call('m','safeguarding.list').cases.length,1);
  assert.equal(x.call('s','safeguarding.list').cases.length,0);
- assert.throws(()=>x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'investigation',note:'Investigate'}),/forbidden/);
+ assert.throws(()=>x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'investigation',note:'Investigate'}),/caseStatusInvalid/);
  const supported=x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'support_active',note:'Immediate support and protection coordinated.'});
  const investigated=x.call('m','safeguarding.update',{id:first.id,version:supported.version,status:'investigation',note:'Independent review initiated.'});
  const referred=x.call('d','safeguarding.update',{id:first.id,version:investigated.version,status:'action_referral',note:'Referral and institutional action reviewed.'});
