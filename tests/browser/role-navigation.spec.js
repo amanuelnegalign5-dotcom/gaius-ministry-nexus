@@ -255,11 +255,11 @@ test('Finance and Safeguarding workspaces render and submit through shared comma
 });
 
 
-test('Administration and Finance staff can record donor gifts with bank evidence',async({page})=>{
+test('Director can record donor gifts with bank evidence',async({page})=>{
  await page.route('**/gaius-config.js',route=>route.fulfill({contentType:'application/javascript',body:"window.GAIUS_CONFIG={apiUrl:location.origin+'/mock-api'};"}));
- const me={id:'finance-fixture',name:'Finance Officer',username:'finance-fixture',role:'admin_finance',department:'Administration and Finance',accountStatus:'active',adminPermissions:[],_v:1};
- const snapshot={me,directory:[me],former:[],users:[],reports:[],plans:[],reviews:[],comments:[],attendance:[],projects:[],announcements:[],documents:[],audit:[],v11:{records:[],files:[],capabilities:{director:false,oversight:false,canApprove:false,allowedKinds:[],readableKinds:[],canUploadFile:false,defaultScopeType:'personal',defaultScopeId:me.id,hqReports:true}},services:{mediaUploads:true,maxFileBytes:1048576}};
- const governance={records:[],grants:[],capabilities:{director:false,centerRole:false,centerId:'',hq:true,visibleKinds:[],createTargets:{}},participants:[],mentors:[],eligibleHQ:[]};
+ const me={id:'director-fixture',name:'Test Director',username:'director-fixture',role:'country_director',department:'',accountStatus:'active',adminPermissions:[],_v:1};
+ const snapshot={me,directory:[me],former:[],users:[],reports:[],plans:[],reviews:[],comments:[],attendance:[],projects:[],announcements:[],documents:[],audit:[],v11:{records:[],files:[],capabilities:{director:true,oversight:true,canApprove:true,allowedKinds:[],readableKinds:[],canUploadFile:false,defaultScopeType:'personal',defaultScopeId:me.id,hqReports:true}},services:{mediaUploads:true,maxFileBytes:1048576}};
+ const governance={records:[],grants:[],capabilities:{director:true,centerRole:false,centerId:'',hq:true,visibleKinds:[],createTargets:{}},participants:[],mentors:[],eligibleHQ:[]};
  await page.route('**/mock-api/**',async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/info'))return route.fulfill({json:{bootstrap:false,emailRecovery:false}});
