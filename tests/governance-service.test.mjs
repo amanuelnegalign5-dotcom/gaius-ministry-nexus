@@ -20,3 +20,19 @@ test('photo consent and photo read isolation',()=>{const x=setup();const id=x.sa
 test('time-bound delegation only and no cross-center scope',()=>{const x=setup();const p={recipientId:'h',type:'delegation',scope:x.east,modules:['member_registry'],actions:['view'],purpose:'Review',reference:'D-1',startsAt:'2026-11-25T00:00:00Z',endsAt:'2026-11-26T00:00:00Z'};const id=x.save('s','child',{centerId:x.east,name:'Synthetic youth',status:'active'}).id;assert.throws(()=>x.call('h','governance.grant',p),/forbidden/);assert.throws(()=>x.call('d','governance.grant',{...p,endsAt:null}),/delegationTimeRequired/);x.call('d','governance.grant',p);assert.equal(x.call('h','governance.list').records.some(r=>r.id===id),true);x.setNow(p.endsAt);assert.equal(x.call('h','governance.list').records.some(r=>r.id===id),false);});
 test('progress needs challenges; Sunday attendance same center',()=>{const x=setup();assert.throws(()=>x.save('m','progress',{centerId:x.east,name:'Progress',department:'Worship',planId:'six-month',outcome:'Done',nextAction:'Next'}),/progressDetailsRequired/);assert.throws(()=>x.save('s','attendance',{centerId:x.east,name:'Attendance',participantId:'w',date:'2026-11-29',program:'sunday',status:'present'}),/attendanceInvalid/);assert.ok(x.save('s','attendance',{centerId:x.east,name:'Attendance',participantId:'m',date:'2026-11-29',program:'sunday',status:'present'}).id);});
 test('inactive accounts cannot access governance even when previously authorized',()=>{const x=setup();x.db.put('users',{...x.db.one('users','h'),accountStatus:'removed'});assert.throws(()=>x.call('h','governance.list'),/forbidden/);});
+
+
+test('center readiness requires five ready gates before director approval',()=>{
+ const x=setup();
+ const gates={safeguarding:'ready',leadership:'ready',finance:'ready',programQuality:'ready',facilitySafety:'ready'};
+ const id=x.save('s','readiness',{centerId:x.east,name:'East readiness',status:'submitted',...gates,assessedOn:'2026-11-25',readinessNote:'Evidence reviewed'}).id;
+ assert.equal(x.call('s','governance.list').records.some(r=>r.id===id),true);
+ assert.throws(()=>x.save('s','readiness',{centerId:x.east,name:'East readiness',status:'approved',...gates}),/readinessApprovalRequiresDirector/);
+ const incomplete=x.save('s','readiness',{centerId:x.east,name:'East readiness incomplete',status:'submitted',...gates,safeguarding:'not_ready'}).id;
+ assert.throws(()=>x.save('d','readiness',{centerId:x.east,name:'East readiness incomplete',status:'approved',...gates,safeguarding:'not_ready'}),/readinessGatesIncomplete/);
+ x.save('d','readiness',{id,version:x.db.one('governance_records',id).version,centerId:x.east,name:'East readiness',status:'approved',...gates,assessedOn:'2026-11-25',readinessNote:'Evidence reviewed'});
+ assert.equal(x.db.one('governance_records',id).gatesComplete,true);
+ assert.equal(x.db.one('governance_records',id).reviewedBy,'d');
+ assert.throws(()=>x.save('s','readiness',{centerId:x.west,name:'Wrong center',status:'submitted',...gates}),/forbidden/);
+ assert.throws(()=>x.save('d','readiness',{name:'Missing center',status:'submitted',...gates}),/readinessCenterRequired/);
+});
