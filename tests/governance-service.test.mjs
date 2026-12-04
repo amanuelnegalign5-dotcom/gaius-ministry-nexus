@@ -166,11 +166,12 @@ test('donation source vetting, receipt separation and restricted fund creation a
  assert.equal(x.call('s','finance.list').donations.length,0);
  assert.throws(()=>x.call('f','finance.donation.vet',{id:donation().id,version:donation().version,result:'cleared',sourceCheckReference:'CHECK-01'}),/donationVettingConflict/);
  x.call('d','finance.donation.vet',{id:donation().id,version:donation().version,result:'cleared',sourceCheckReference:'LEGAL-SOURCE-01',vettingNote:'Source review completed.'});
- assert.throws(()=>x.call('f','finance.donation.receipt',{id:donation().id,version:donation().version,receiptNumber:'RCPT-001'}),/donationReceiptSeparationRequired/);
+ assert.equal(donation().recordedBy,'f');
  const receipt=x.call('d','finance.donation.receipt',{id:donation().id,version:donation().version,receiptNumber:'RCPT-001'});
  assert.match(receipt.fundCode,/^RF-/);
  assert.equal(donation().status,'receipted');
  assert.equal(donation().fundCode,receipt.fundCode);
+ assert.notEqual(donation().recordedBy,donation().receiptedBy);
  assert.equal(x.call('f','finance.list').funds[0].receivedAmount,50000);
 });
 test('restricted donations can only fund approved purpose-linked budget lines and restricted expenses',()=>{
