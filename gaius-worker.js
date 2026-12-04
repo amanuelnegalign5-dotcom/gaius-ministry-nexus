@@ -119,7 +119,7 @@ export class MinistryWorkspace {
         if(f?.key&&this.media)await this.media.delete(f.key);
         return json(result);
       }
-      if(route==='command'&&typeof data.action==='string'&&data.action.startsWith('governance.')){
+      if(route==='command'&&typeof data.action==='string'&&(data.action.startsWith('governance.')||data.action.startsWith('safeguarding.')||data.action.startsWith('finance.'))){
         const {user}=await authenticatedUser(this.db,token);
         const payload=data.payload||{};
         if(typeof payload!=='object'||Array.isArray(payload))throw new AppError('unknown',400);
