@@ -183,8 +183,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  if(action==='finance.list'){
   const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
   const ownCenter=resolveCenter(u)?.id||'';
-  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&['approved','paid'].includes(r.status)||senior(u)&&r.centerId===ownCenter&&r.budgeted&&r.amount<=20000);
-  return {records:records.map(r=>({...r,budgetName:db.one('finance_budgets',r.budgetId)?.name||'',requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),budgets:db.all('finance_budgets').filter(b=>director(u)||u.role==='admin_finance'||(ownCenter&&b.centerId===ownCenter)).map(b=>({...b,usedAmount:db.all('finance_records').filter(r=>r.budgetId===b.id&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0)})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
+  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||r.signatoryPolicy?.some(x=>x.id===u.id)&&['approved','paid'].includes(r.status)||my&&['approved','paid'].includes(r.status)||senior(u)&&r.centerId===ownCenter&&r.budgeted&&r.amount<=20000);
+  return {records:records.map(r=>({...r,mySignatoryGroup:r.signatoryPolicy?.find(x=>x.id===u.id)?.group||my?.group||'',budgetName:db.one('finance_budgets',r.budgetId)?.name||'',requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),budgets:db.all('finance_budgets').filter(b=>director(u)||u.role==='admin_finance'||(ownCenter&&b.centerId===ownCenter)).map(b=>({...b,usedAmount:db.all('finance_records').filter(r=>r.budgetId===b.id&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0)})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
  }
  if(action==='finance.submit'){
   const amount=Number(p.amount),category=str(p.category),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
@@ -231,13 +231,14 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   if(r.category==='capital'&&r.amount>50000&&r.amount<=250000)check(r.status==='co_approved'&&r.coApproverId!==u.id,'financeCoApprovalRequired',403);
   if(r.category!=='capital'&&r.budgeted&&r.amount>500000)fail('boardApprovalRequired',403);
   if(r.category!=='capital'&&!r.budgeted&&r.amount>200000)fail('boardApprovalRequired',403);
-  const next={...r,status:'approved',approverId:u.id,approvalRef:str(p.approvalRef,120),approvedAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),version:r.version+1};
+  const config=db.one('finance_config','bank-signatories');check(config?.signatories?.length>=2,'bankSignatoriesNotConfigured',400);
+  const next={...r,status:'approved',approverId:u.id,approvalRef:str(p.approvalRef,120),signatoryPolicy:config.signatories.map(x=>({...x})),approvedAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),version:r.version+1};
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
  if(action==='finance.reject'){
   const r=db.one('finance_records',str(p.id));check(r,'missing',404);
   check(r.version===p.version,'conflict',409);check(director(u),'financeApproverRequired',403);
-  check(!['paid','rejected'].includes(r.status)&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
+  check(['requested','verified','co_approved'].includes(r.status)&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
   const reason=str(p.reason,1000);check(reason.length>=8,'rejectionReasonRequired',400);
   const next={...r,status:'rejected',approverId:u.id,rejectionReason:reason,updatedAt:new Date(now).toISOString(),version:r.version+1};
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
@@ -245,8 +246,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  if(action==='finance.sign'){
   const r=db.one('finance_records',str(p.id));check(r,'missing',404);
   check(r.version===p.version,'conflict',409);check(r.status==='approved','financeNotApproved',400);
-  const config=db.one('finance_config','bank-signatories');check(config?.signatories?.length>=2,'bankSignatoriesNotConfigured',400);
-  const signer=config.signatories.find(x=>x.id===u.id);check(!!signer,'notAuthorizedSignatory',403);
+  const policy=r.signatoryPolicy||db.one('finance_config','bank-signatories')?.signatories||[];check(policy.length>=2,'bankSignatoriesNotConfigured',400);
+  const signer=policy.find(x=>x.id===u.id);check(!!signer,'notAuthorizedSignatory',403);
   check(![r.requesterId,r.reviewerId,r.coApproverId,r.approverId].includes(u.id),'financeRoleConflict',403);
   const paymentRef=str(p.paymentRef,160),paidOn=str(p.paidOn);check(paymentRef.length>=3&&date(paidOn),'paymentEvidenceRequired',400);
   const signatures=[...(r.signatures||[])];check(!signatures.some(x=>x.signerId===u.id),'duplicatePaymentSignature',409);
