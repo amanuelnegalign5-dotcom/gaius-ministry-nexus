@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {governanceService,GOVERNANCE_CATALOG} from '../gaius-governance-service.js';
 function setup(){
  let n=0,now=Date.parse('2026-11-25T12:00:00Z');
- const users=[{id:'d',name:'Director',role:'country_director',accountStatus:'active'},{id:'i',name:'International',role:'international_director',accountStatus:'active'},{id:'h',name:'HQ',role:'followup_leader',accountStatus:'active'},{id:'f',name:'Finance',role:'admin_finance',accountStatus:'active'},{id:'f2',name:'Finance Two',role:'admin_finance',accountStatus:'active'},{id:'s',name:'Senior',role:'center_senior_leader',center:'East',accountStatus:'active'},{id:'m',name:'Mentor',role:'center_leader',center:'East',department:'Worship',accountStatus:'active'},{id:'w',name:'West',role:'center_senior_leader',center:'West',accountStatus:'active'},{id:'p',name:'Potential',role:'potential_center_leader',center:'East',accountStatus:'active'}];
+ const users=[{id:'d',name:'Director',role:'country_director',accountStatus:'active'},{id:'i',name:'International',role:'international_director',accountStatus:'active'},{id:'h',name:'HQ',role:'followup_leader',department:'Follow-up',accountStatus:'active'},{id:'f',name:'Finance',role:'admin_finance',accountStatus:'active'},{id:'f2',name:'Finance Two',role:'admin_finance',accountStatus:'active'},{id:'s',name:'Senior',role:'center_senior_leader',center:'East',accountStatus:'active'},{id:'m',name:'Mentor',role:'center_leader',center:'East',department:'Worship',accountStatus:'active'},{id:'w',name:'West',role:'center_senior_leader',center:'West',accountStatus:'active'},{id:'p',name:'Potential',role:'potential_center_leader',center:'East',accountStatus:'active'}];
  const map=new Map([['users',users]]);
  const db={all:k=>map.get(k)||[],one(k,id){return this.all(k).find(r=>r.id===id)||null},put(k,r){map.set(k,[...this.all(k).filter(x=>x.id!==r.id),r])},drop(k,id){map.set(k,this.all(k).filter(r=>r.id!==id))}};
  const call=(who,action,p={})=>governanceService(db,db.one('users',who),action,p,now,()=>String(++n),GOVERNANCE_CATALOG);
@@ -192,4 +192,15 @@ test('restricted donations can only fund approved purpose-linked budget lines an
  x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'INV-RESTRICTED-01',restrictedPurposeConfirmed:true,reviewNote:'Donor restriction and purpose verified.'});
  const fund=x.call('f','finance.list').funds.find(z=>z.fundCode===fundCode);
  assert.equal(fund.unallocatedBalance,10000);
+});
+
+
+test('HQ department leaders can select approved budget lines for their own department',()=>{
+ const x=setup();
+ const b=x.call('d','finance.budget.create',{name:'Follow-up department budget',year:'2027',category:'operational',amount:40000,department:'Follow-up',fundType:'unrestricted'});
+ const row=x.db.one('finance_budgets',b.id);
+ x.call('d','finance.budget.approve',{id:b.id,version:row.version,boardResolutionReference:'BOARD-FOLLOWUP-01'});
+ assert.equal(x.call('h','finance.list').budgets.some(z=>z.id===b.id),true);
+ const r=x.call('h','finance.submit',{description:'Follow-up department training materials',vendor:'Training vendor',amount:12000,category:'operational',budgeted:true,budgetId:b.id,fundType:'unrestricted',department:'Follow-up'});
+ assert.match(r.reference,/^FIN-/);
 });
