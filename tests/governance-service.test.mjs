@@ -36,3 +36,37 @@ test('center readiness requires five ready gates before director approval',()=>{
  assert.throws(()=>x.save('s','readiness',{centerId:x.west,name:'Wrong center',status:'submitted',...gates}),/forbidden/);
  assert.throws(()=>x.save('d','readiness',{name:'Missing center',status:'submitted',...gates}),/readinessCenterRequired/);
 });
+
+
+test('safeguarding intake is Tier 4 isolated and follows assigned case workflow',()=>{
+ const x=setup();
+ const submitted=x.call('s','safeguarding.submit',{centerId:x.east,incidentDate:'2026-11-25',category:'neglect',immediateSafety:true,narrative:'Immediate safety concern reported for urgent follow-up.'});
+ assert.match(submitted.caseRef,/^SAF-/);
+ assert.equal(x.call('s','safeguarding.list').cases.length,0);
+ assert.equal(x.call('w','safeguarding.list').cases.length,0);
+ const first=x.call('d','safeguarding.list').cases[0];
+ assert.equal(first.status,'reported');
+ assert.equal(first.severity,'unassessed');
+ assert.throws(()=>x.call('s','safeguarding.update',{id:first.id,version:first.version,status:'closed',note:'Closed'}),/forbidden/);
+ assert.throws(()=>x.call('d','safeguarding.update',{id:first.id,version:first.version,status:'triaged'}),/triageIncomplete/);
+ const triaged=x.call('d','safeguarding.update',{id:first.id,version:first.version,severity:'high',assignedFocalId:'h',assignedInvestigatorId:'m',status:'triaged',note:'Independent safeguarding focal person assigned.'});
+ assert.equal(x.call('h','safeguarding.list').cases.length,1);
+ assert.equal(x.call('m','safeguarding.list').cases.length,1);
+ assert.equal(x.call('s','safeguarding.list').cases.length,0);
+ assert.throws(()=>x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'investigation',note:'Investigate'}),/forbidden/);
+ const supported=x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'support_active',note:'Immediate support and protection coordinated.'});
+ const investigated=x.call('m','safeguarding.update',{id:first.id,version:supported.version,status:'investigation',note:'Independent review initiated.'});
+ const referred=x.call('d','safeguarding.update',{id:first.id,version:investigated.version,status:'action_referral',note:'Referral and institutional action reviewed.'});
+ assert.throws(()=>x.call('d','safeguarding.update',{id:first.id,version:referred.version,status:'closed',note:'Short'}),/closureSummaryRequired/);
+ const closed=x.call('d','safeguarding.update',{id:first.id,version:referred.version,status:'closed',note:'Actions and referrals completed; follow-up responsibility recorded.'});
+ assert.equal(x.call('d','safeguarding.list').cases[0].status,'closed');
+ assert.equal(closed.version,referred.version+1);
+});
+test('safeguarding submission validates minimum report fields and prevents same focal/investigator',()=>{
+ const x=setup();
+ assert.throws(()=>x.call('s','safeguarding.submit',{incidentDate:'2026-11-25',category:'other',immediateSafety:true,narrative:'Too short'}),/reportDetailsRequired/);
+ const r=x.call('s','safeguarding.submit',{centerId:x.east,incidentDate:'2026-11-25',category:'other',immediateSafety:false,narrative:'A safeguarding concern requires review and response.'});
+ const c=x.call('d','safeguarding.list').cases.find(z=>z.id);
+ assert.ok(c);
+ assert.throws(()=>x.call('d','safeguarding.update',{id:c.id,version:c.version,severity:'critical',assignedFocalId:'h',assignedInvestigatorId:'h',status:'triaged'}),/investigatorInvalid/);
+});
