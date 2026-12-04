@@ -35,7 +35,7 @@
 ## 3. ሙከራና መልቀቂያ
 
 - Node regression እና governance/role-isolation ሙከራዎች በGitHub Actions አልፈዋል።
-- Chromium browser acceptance ሙከራዎች በመጠናቀቅ ላይ ናቸው፤ የመጨረሻ ውጤታቸው ከመልቀቅ በፊት መረጋገጥ አለበት።
+- Chromium browser acceptance ሙከራም በተጠናቀቀው የGitHub Actions ሩጫ አልፏል፤ በአሁኑ የመጨረሻ commit ላይ የድጋሚ ማረጋገጫ ሩጫ ገና በሂደት ላይ ነው።
 - የExecutive Board፣ Safeguarding Department እና Finance Department ግምገማ፣ ገለልተኛ የደኅንነት ምርመራ፣ Cloudflare Worker ማረጋገጫና Backup/Restore ሙከራ ከመልቀቅ በፊት ያስፈልጋሉ።
 - ይህ Branch እስካሁን ወደ Production አልተለቀቀም፤ በቀጥታ የSafeguarding ጉዳይ ወይም የተቋሙ ዋና የFinance Ledger ለመጠቀም አይፈቀድም።
 
