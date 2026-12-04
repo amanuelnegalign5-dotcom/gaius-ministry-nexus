@@ -281,7 +281,7 @@ test('Administration and Finance staff can record donor gifts with bank evidence
  await expect(page.locator('#governancePanel')).toContainText('Register a donation');
  await page.locator('#governancePanel input[name="donorName"]').fill('Example Foundation');
  await page.locator('#governancePanel textarea[name="source"]').fill('Verified institutional bank transfer from the donor.');
- await page.locator('#governancePanel input[name="amount"]').fill('25000');
+ await page.locator('#governancePanel').getByRole('spinbutton',{name:'Donation amount (ETB)'}).fill('25000');
  await page.locator('#governancePanel input[name="bankReference"]').fill('BANK-DONATION-001');
  await page.locator('#governancePanel').getByRole('button',{name:'Record donation'}).click();
  await expect(page.locator('#governancePanel')).toContainText('DON-TEST-0001');
