@@ -88,7 +88,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
     field(df,'donorRestrictionReference','Written donor restriction reference (restricted gifts)','text','');field(df,'bankReference','Official bank transaction reference','text','',true);
     field(df,'receivedOn','Received date','date',new Date().toISOString().slice(0,10),true);
     df.append(el('button',tr('ልገሳ መዝግብ','Record donation'),{type:'submit',class:'btn'}));
-    df.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(df));p.amount=Number(p.amount);try{const result=await store.command('finance.donation.submit',p);msg(tr('ልገሳው ለምንጭ ማረጋገጫ ተመዝግቧል። ','Donation recorded for source vetting: ')+result.reference);await loadFinance();}catch(err){msg(err.message);}};
+    df.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(df));p.amount=Number(p.amount);try{const result=await store.command('finance.donation.submit',p);msg(tr('ልገሳው ለምንጭ ማረጋገጫ ተመዝግቧል። ','Donation recorded for source vetting: ')+result.reference);df.reset();await loadFinance();}catch(err){msg(err.message);}};
     list.append(df);
     const ds=el('section');ds.append(el('h4',tr('የልገሳ መዝገቦች','Donation register')));
     for(const d of data.donations||[]){const card=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:10px;padding:10px;margin:8px 0;'});card.append(el('h4',d.reference+' · '+d.status),el('p',d.donorName+' · '+d.amount+' ETB · '+d.fundType),el('p',d.purpose||'Unrestricted gift'),el('p','Bank ref: '+d.bankReference+' · Recorded by: '+d.recorderName));
