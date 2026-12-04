@@ -172,7 +172,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  if(action==='finance.donation.receipt'){
   check(director(u)||u.role==='admin_finance','financeAuthorityRequired',403);
   const r=db.one('finance_donations',str(p.id));check(r,'missing',404);check(r.version===p.version,'conflict',409);
-  check(r.status==='cleared'&&r.recordedBy!==u.id&&r.vettedBy!==u.id,'donationReceiptSeparationRequired',403);
+  check(r.status==='cleared'&&r.recordedBy!==u.id,'donationReceiptSeparationRequired',403);
   const receiptNumber=str(p.receiptNumber,120);check(receiptNumber.length>=3,'officialReceiptRequired',400);
   check(!db.all('finance_donations').some(x=>x.id!==r.id&&x.receiptNumber===receiptNumber),'receiptNumberDuplicate',409);
   let fundCode='';
