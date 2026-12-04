@@ -2,7 +2,7 @@
 
 Status: **Draft implementation — not production approved or deployed**
 
-This branch is an additive institutional-upgrade slice. It preserves existing center/member modules and stores safeguarding reports outside the ordinary governance record collection.
+This branch is an additive institutional-upgrade slice. It preserves existing modules and keeps safeguarding cases separate from ordinary governance records.
 
 ## Included
 
@@ -15,39 +15,64 @@ This branch is an additive institutional-upgrade slice. It preserves existing ce
 
 ### Safeguarding intake and case workflow
 Based on GAI-POL-01 / GAI-SOP-006 and GAI-FRM-SAF-001:
-- Any authenticated active user can submit a confidential report with incident date, concern category, immediate-safety flag, optional center, and a minimum-facts narrative.
-- The report is stored in the separate `safeguarding_cases` bucket, not `governance_records`; ordinary governance listings do not return it.
-- Only Directors and the specifically assigned Safeguarding Focal Person / independent investigator can read case details.
+- Any authenticated active user can submit a confidential report with incident date, concern category, immediate-safety flag, optional center, and minimum-facts narrative.
+- Reports are stored in the separate `safeguarding_cases` bucket, not `governance_records`.
+- Only Directors and specifically assigned Safeguarding Focal Person / independent investigator can read case details.
 - Reporter identity is hidden from assigned case viewers; directors retain oversight visibility.
-- Director triage records severity (Critical, High, Moderate, Low) and assigns a focal person.
-- Protection/support and independent investigation have separate assignments; the same person cannot hold both assignments.
+- Director triage records Critical/High/Moderate/Low severity and assigns a focal person.
+- Protection/support and independent investigation have separate assignments; the same person cannot hold both.
 - Workflow supports triage, protection/support, independent investigation, action/referral, and closure with a substantive closure summary.
-- Case history is recorded; audit events store case references without copying the narrative into the general audit log.
-- The UI warns that urgent safety and medical action must happen immediately and the online form does not replace emergency response.
+- Case history is recorded; general audit events do not copy case narratives.
+- UI warns that urgent safety and medical action must happen immediately and the online form does not replace emergency response.
+
+### Finance requisition and payment-control workflow
+Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisition form:
+- Active users can submit ETB requisitions with vendor, purpose, center (where available), budget reference, and restricted/unrestricted fund designation.
+- `admin_finance` (or a Director) records finance review and an invoice/receipt reference; requester cannot review their own request.
+- Directors approve supported requisitions; approver cannot be requester or reviewer.
+- Center Senior Leaders may approve only budgeted requisitions up to ETB 20,000 for their own center, and cannot approve their own request.
+- Capital expenditure above ETB 50,000 and up to ETB 250,000 requires a separate `admin_finance` co-approval.
+- Requests above the supported approval limits are blocked for Board approval: budgeted operational above ETB 500,000, unbudgeted operational above ETB 200,000, and capital expenditure above ETB 250,000.
+- Petty-cash single-item requests are capped at ETB 2,000.
+- Directors can record Board-referenced bank signatory groups. Two distinct designated signatories must attest the same payment reference/date; the supported combinations are Group A + Group B or two Group A signatories.
+- Request, review, co-approval, approval, and payment attestation are separate actors. Records use optimistic version checks and audit metadata.
+- The application records payment evidence after an external bank payment; it does not initiate bank transfers.
 
 ## Important controls and limitations
 
-- This is application-level access isolation, **not an independent encryption/key-management certification**. The records use the existing Durable Object SQLite storage. A security review must verify provider encryption, backups, access to operational logs, retention and recovery controls before real Tier 4 information is entered.
-- The current user directory has no dedicated Safeguarding Focal Person role. Directors assign an active account explicitly. Leadership must designate trained, independent personnel and document conflicts of interest before operational use.
-- No evidence/file upload is enabled for safeguarding cases in this slice. Do not upload evidence to ordinary documents or shared center storage.
+### Safeguarding
+- This is application-level access isolation, **not an independent encryption/key-management certification**. Records use the existing Durable Object SQLite storage. A security review must verify provider encryption, backups, operational logs, retention and recovery controls before real Tier 4 information is entered.
+- The current user directory has no dedicated Safeguarding Focal Person role. Directors explicitly assign an active account. Leadership must designate trained, independent personnel and document conflicts of interest before operational use.
+- No evidence/file upload is enabled for safeguarding cases. Do not upload evidence to ordinary documents or shared center storage.
 - The workflow does not itself make external statutory referrals or emergency calls. Staff must follow GAI-SOP-006 and applicable law.
 - Counseling notes and counseling records remain outside this module and must remain governed by GAI-SOP-008.
-- No automated email/SMS alerts, case SLA reminders, external referral integrations, retention schedule automation, or anonymized Board dashboard are included.
-- Do not enter full names or unnecessary identifying details into the report narrative. Keep sensitive details to the minimum necessary and follow approved case-record procedures.
+- No automated alerts, case SLA reminders, external referral integrations, retention automation, or anonymized Board dashboard are included.
+- Do not enter full names or unnecessary identifying details in report narratives.
+
+### Finance
+- This is a requisition/control workflow, **not a full accounting system or general ledger**. It does not post double-entry transactions, maintain a chart of accounts, verify a budget line against an approved annual budget, reconcile restricted-fund balances, or produce statutory financial statements.
+- Budget and restricted-fund references are captured for review; they are not independently reconciled against donor agreements or bank accounts.
+- Invoice/receipt references are recorded, but file evidence upload is not part of this slice.
+- The ETB 10,000 petty-cash float ceiling, petty-cash replenishment, cash counts, advances and settlement process are not yet implemented; only the ETB 2,000 single-item limit is enforced here.
+- The current role model does not represent every Deputy Director, Finance Manager, Finance Committee and Board approval tier. Amounts beyond supported authority are blocked for offline Board approval; supported lower tiers may use a higher Director approval than the minimum authority in the DOA.
+- Signatory groups are entered against a Board resolution reference; the application does not independently verify bank mandates or connect to a bank.
+- Monthly bank reconciliation, quarterly budget review, external audit workflow and donor CRM remain outstanding.
 
 ## Release gates
 
 1. Run the full Node test suite and browser tests; fix every failure.
-2. Have the Executive Board and Safeguarding Department validate role assignment, independent investigation, referrals, and closure workflow against GAI-SOP-006.
-3. Verify access isolation, backups/restore, operational logging, data retention and encryption controls with an independent security reviewer.
-4. Confirm a trained SFP and alternate are appointed for each applicable center/region.
-5. Test online submission on iOS/Android and low-connectivity conditions. Safeguarding intake is online-only; it must not be cached in the offline vault.
+2. Have the Executive Board, Safeguarding Department and Finance Department validate role assignments, approval thresholds, signatories, referrals and closure against the approved policies.
+3. Independently review access isolation, logs, backup/restore, retention and encryption controls.
+4. Confirm trained SFPs and alternates are appointed for applicable centers/regions.
+5. Test online workflows on iOS/Android and low-connectivity conditions. Safeguarding intake is online-only and must not be cached in the offline vault.
 6. Verify Cloudflare Worker deployment and production configuration before release.
-7. Do not merge/deploy until checks and leadership review are complete.
+7. Do not merge/deploy until checks and institutional review are complete.
 
 ## Still outstanding in the broader v13 plan
 
-- Full finance ledger, budget/expense approvals, restricted funds, donor/grant management, reconciliation and audit reports.
+- Full chart of accounts, double-entry ledger, approved annual budgets, expense-to-budget validation, restricted fund reconciliation, petty-cash float and advance settlement.
+- Monthly bank reconciliation, quarterly budget execution review and external audit workflow.
+- Donor/grant management and Donor Bill of Rights reporting.
 - Board agenda, minutes, resolutions and compliance register.
 - Full 42-month membership/disciple lifecycle and alumni consent.
 - Complete MEAL outcome model and executive dashboard.
@@ -60,4 +85,4 @@ Based on GAI-POL-01 / GAI-SOP-006 and GAI-FRM-SAF-001:
 - [Implementation branch](https://github.com/amanuelnegalign5-dotcom/gaius-ministry-nexus/tree/v13/center-readiness-gates)
 - [Draft pull request](https://github.com/amanuelnegalign5-dotcom/gaius-ministry-nexus/pull/32)
 
-This branch has not been deployed to production. Do not use it for live safeguarding cases until the release gates above are satisfied.
+This branch has not been deployed to production. Do not use it for live safeguarding cases or as the authoritative finance ledger until the release gates above are satisfied.
