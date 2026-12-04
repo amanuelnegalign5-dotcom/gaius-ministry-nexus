@@ -54,7 +54,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 - Do not enter full names or unnecessary identifying details in report narratives.
 
 ### Finance
-- This is a requisition/control workflow, **not a full accounting system or general ledger**. It does not post double-entry transactions, maintain a chart of accounts, verify a budget line against an approved annual budget, reconcile restricted-fund balances, or produce statutory financial statements.
+- This is a requisition/control workflow, **not a full accounting system or general ledger**. It does not post double-entry transactions, maintain a chart of accounts, produce budget-to-actual variance reports, independently verify Board resolution evidence, reconcile restricted-fund balances to external bank statements or donor agreements, or produce statutory financial statements.
 - Budget line approvals are recorded against a Board resolution reference; the application does not ingest or independently verify Board minutes. Restricted-fund codes are matched to receipted restricted gifts and budget lines, but donor agreements and external bank accounts are not independently reconciled.
 - Invoice/receipt references are recorded, but file evidence upload is not part of this slice.
 - The ETB 10,000 petty-cash float ceiling, petty-cash replenishment, cash counts, advances and settlement process are not yet implemented; only the ETB 2,000 single-item limit is enforced here.
