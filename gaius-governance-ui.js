@@ -57,7 +57,8 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
  form.append(el('button',tr('ፈቃድ / ውክልና ስጥ','Grant permission / delegation'),{type:'submit',class:'btn'}));form.onsubmit=e=>{e.preventDefault();const f=new FormData(form),p=Object.fromEntries(f);p.modules=f.getAll('modules');p.actions=f.getAll('actions');for(const n of ['startsAt','endsAt'])p[n]=p[n]?p[n]+':00Z':null;void write('governance.grant',p);};return form;}
  function photoControls(r){const wrap=el('div');if(r.hasPhoto)wrap.append(btn(tr('ፎቶ አሳይ','Show photo'),async()=>{const mark=seq;try{const result=await store.command('governance.photo',{id:r.id});if(mark!==seq)return;const img=el('img',null,{alt:r.name,style:'max-width:160px;max-height:160px;display:block;'});img.src=result.data;wrap.append(img);}catch(e){msg(e.message);}}));if(r.actions?.setPhoto){const f=el('input',null,{type:'file',accept:'image/jpeg,image/png,image/webp'}),consent=el('input',null,{type:'checkbox'}),age=el('input',null,{type:'checkbox'});const label=el('label','Photo consent '),ageLabel=el('label','Age-appropriate/guardian consent confirmed ');label.prepend(consent);ageLabel.prepend(age);wrap.append(f,label,ageLabel,btn('Save private photo',()=>{if(!f.files[0]||!consent.checked||!age.checked){msg('Consent and photo required');return;}if(f.files[0].size>300000){msg('Photo must be under 300 KB');return;}const reader=new FileReader(),mark=seq;reader.onload=()=>{if(mark===seq)void write('governance.setPhoto',{id:r.id,data:reader.result,consent:true,ageConsentConfirmed:true});};reader.readAsDataURL(f.files[0]);}));if(r.hasPhoto)wrap.append(btn('Remove photo',()=>{if(confirm('Remove photo?'))void write('governance.setPhoto',{id:r.id,remove:true});}));}return wrap;}
  async function financePanel(){
-  const mark=seq,panel=el('section',null,{style:'display:grid;gap:12px;'});
+  const mark=seq;let initial;try{initial=await store.command('finance.list',{});}catch(err){msg(err.message);return;}if(mark!==seq)return;
+  const panel=el('section',null,{style:'display:grid;gap:12px;'});
   panel.append(el('p',tr('የፋይናንስ መዝገብ ETB በመጠቀም ይሠራል። የወጪ ጥያቄ፣ የFinance ማረጋገጫ፣ የዳይሬክተር ማጽደቅና የሁለት የባንክ ፈራሚዎች ማረጋገጫ ተለያይተዋል። ይህ ሞጁል ባንክ ክፍያ አያስፈጽምም፤ ከውጭ የተፈጸመውን ክፍያ ማስረጃ ይመዘግባል።','Finance records are in ETB. Request, finance review, director approval and dual bank-signatory attestation are separated. This module does not execute bank transfers; it records evidence of an externally completed payment.')));
   const form=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:12px;'});
   form.append(el('h4',tr('አዲስ የወጪ ጥያቄ','New expense requisition')));
@@ -68,7 +69,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
   field(form,'amount',tr('መጠን (ETB)','Amount (ETB)'),'number','',true);
   field(form,'category',tr('የወጪ ምድብ','Expense type'),[['operational','Operational'],['capital','Capital expenditure'],['petty_cash','Petty cash (single item ≤ ETB 2,000)']],'operational',true);
   field(form,'budgeted',tr('በተፈቀደ በጀት ውስጥ ነው?','Covered by approved budget?'),[['true','Yes'],['false','No']],'true',true);
-  field(form,'budgetReference',tr('የበጀት መለያ / ማጣቀሻ','Budget line / reference'),'text','');
+  field(form,'budgetId',tr('የተፈቀደ የበጀት መስመር (በጀት ከተመደበ)','Approved budget line (if budgeted)'),[['','—'],...(initial.budgets||[]).filter(b=>b.status==='approved').map(b=>[b.id,b.name+' · '+b.year+' · '+b.amount+' ETB'])],'');
   field(form,'fundType',tr('የፈንድ ዓይነት','Fund type'),[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);
   field(form,'fundCode',tr('የተገደበ ፈንድ ኮድ (ካለ)','Restricted fund code (if applicable)'),'text','');
   form.append(el('button',tr('ጥያቄ አስገባ','Submit requisition'),{type:'submit',class:'btn'}));
@@ -79,6 +80,19 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
    const data=await store.command('finance.list',{});if(mark!==seq||!dialog.isConnected)return;
    list.replaceChildren(el('h4',tr('የፋይናንስ መዝገቦች','Finance records')));
    if(snapshot.capabilities.director){
+    const bf=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:10px;'});
+    bf.append(el('h4',tr('ዓመታዊ በጀት መስመር ፍጠር','Create annual budget line')));
+    field(bf,'name','Budget line name','text','',true);field(bf,'year','Budget year','number','2027',true);field(bf,'category','Budget category',[['operational','Operational'],['capital','Capital']], 'operational',true);
+    field(bf,'centerId','Center (optional)',[['','—'],...listChoices(centerRows())],'');field(bf,'department','Department','text','');
+    field(bf,'amount','Approved amount (ETB)','number','',true);field(bf,'fundType','Fund type',[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);
+    field(bf,'fundCode','Restricted fund code (if applicable)','text','');field(bf,'purpose','Purpose / approved scope','textarea','');
+    bf.append(el('button','Create draft budget line',{type:'submit',class:'btn'}));
+    bf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(bf));p.amount=Number(p.amount);try{await store.command('finance.budget.create',p);msg('Draft budget line created. Add the Board resolution to approve it.');render();}catch(err){msg(err.message);}};
+    list.append(bf);
+    for(const b of data.budgets||[]){const line=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:10px;padding:10px;margin:8px 0;'});line.append(el('p',b.name+' · '+b.year+' · '+b.amount+' ETB · '+b.status+' · used '+b.usedAmount+' ETB'));
+     if(b.status==='draft'){const ap=el('form',null,{style:'display:flex;gap:8px;flex-wrap:wrap;'});field(ap,'boardResolutionReference','Board resolution reference','text','',true);ap.append(el('button','Record Board approval',{type:'submit',class:'btn'}));ap.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(ap));p.id=b.id;p.version=b.version;try{await store.command('finance.budget.approve',p);msg('Budget line approved against Board resolution.');render();}catch(err){msg(err.message);}};line.append(ap);}
+     list.append(line);
+    }
     const sf=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:10px;'});
     sf.append(el('h4',tr('የባንክ ፈራሚዎችን ማስተካከል','Configure bank signatories')));
     const users=[['','—'],...(data.activeUsers||[]).map(x=>[x.id,x.name+' · '+x.role])];
@@ -94,7 +108,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
    if(!data.records.length){list.append(el('p',tr('ለእርስዎ የሚታይ የፋይናንስ መዝገብ የለም።','No finance records visible to your account yet.')));return;}
    for(const r of data.records){
     const box=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:12px;margin:10px 0;'});
-    box.append(el('h4',r.reference+' · '+r.status),el('p',r.amount+' ETB · '+r.category+' · '+(r.budgeted?'Budgeted':'Unbudgeted')+' · '+r.fundType),el('p',r.description),el('p',tr('አቅራቢ፦ ','Vendor: ')+r.vendor+' · '+tr('ጠያቂ፦ ','Requester: ')+r.requesterName),el('p',tr('Finance ገምጋሚ፦ ','Finance reviewer: ')+(r.reviewerName||'—')+' · '+tr('አጽዳቂ፦ ','Approver: ')+(r.approverName||'—')));
+    box.append(el('h4',r.reference+' · '+r.status),el('p',r.amount+' ETB · '+r.category+' · '+(r.budgeted?'Budgeted: '+(r.budgetName||r.budgetReference):'Unbudgeted')+' · '+r.fundType),el('p',r.description),el('p',tr('አቅራቢ፦ ','Vendor: ')+r.vendor+' · '+tr('ጠያቂ፦ ','Requester: ')+r.requesterName),el('p',tr('Finance ገምጋሚ፦ ','Finance reviewer: ')+(r.reviewerName||'—')+' · '+tr('አጽዳቂ፦ ','Approver: ')+(r.approverName||'—')));
     if(r.status==='requested'&&(me.role==='admin_finance'||snapshot.capabilities.director)&&r.requesterId!==me.id){
      const rf=el('form',null,{style:'display:grid;gap:8px;'});field(rf,'receiptRef','Invoice / receipt reference','text','',true);field(rf,'reviewNote','Review notes','textarea','');rf.append(el('button','Verify documents',{type:'submit',class:'btn'}));rf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(rf));p.id=r.id;p.version=r.version;try{await store.command('finance.review',p);await loadFinance();}catch(err){msg(err.message);}};box.append(rf);
     }
