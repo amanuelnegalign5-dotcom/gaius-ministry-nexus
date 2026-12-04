@@ -147,6 +147,86 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   next.updatedAt=at;next.version=r.version+1;
   db.put('safeguarding_cases',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
+ if(action==='finance.setSignatories'){
+  check(director(u),'financeAuthorityRequired',403);
+  check(Array.isArray(p.signatories)&&p.signatories.length>=2&&p.signatories.length<=8,'signatoriesRequired',400);
+  const signatories=p.signatories.map(x=>({id:str(x?.id),group:str(x?.group)}));
+  check(new Set(signatories.map(x=>x.id)).size===signatories.length,'signatoriesDuplicate',400);
+  check(signatories.every(x=>x.id&&['A','B'].includes(x.group)&&live(db.one('users',x.id))),'signatoryInvalid',400);
+  check(signatories.some(x=>x.group==='A'),'groupASignatoryRequired',400);
+  const reference=str(p.boardResolutionReference,120);check(reference.length>=3,'boardResolutionRequired',400);
+  db.put('finance_config',{id:'bank-signatories',signatories,boardResolutionReference:reference,updatedBy:u.id,updatedAt:new Date(now).toISOString()});
+  audit(action,'bank-signatories');return {};
+ }
+ if(action==='finance.list'){
+  const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
+  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&r.status==='approved');
+  return {records:records.map(r=>({...r,signatures:r.signatures||[]})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,mySignatoryGroup:my?.group||''};
+ }
+ if(action==='finance.submit'){
+  const amount=Number(p.amount),category=str(p.category),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
+  check(Number.isFinite(amount)&&amount>0&&amount<=10000000,'amountInvalid',400);
+  check(['operational','capital','petty_cash'].includes(category),'expenseCategoryInvalid',400);
+  check(!centerId||!!c,'centerInvalid',400);
+  check(typeof p.budgeted==='boolean','budgetStatusRequired',400);
+  const budgetReference=str(p.budgetReference,120);check(!p.budgeted||budgetReference.length>=2,'budgetReferenceRequired',400);
+  const fundType=str(p.fundType)||'unrestricted';check(['restricted','unrestricted'].includes(fundType),'fundTypeInvalid',400);
+  const fundCode=str(p.fundCode,120);check(fundType!=='restricted'||fundCode.length>=2,'restrictedFundCodeRequired',400);
+  if(category==='petty_cash')check(amount<=2000,'pettyCashSingleExpenseLimit',400);
+  const id=idFactory(),at=new Date(now).toISOString();
+  const row={id,reference:'FIN-'+id.slice(0,8).toUpperCase(),requesterId:u.id,centerId,region:c?.region||region(u),department:str(p.department||u.department),description:str(p.description,2000),vendor:str(p.vendor,240),amount:Math.round(amount*100)/100,currency:'ETB',category,budgeted:p.budgeted,budgetReference,fundType,fundCode,status:'requested',reviewerId:'',receiptRef:'',reviewNote:'',coApproverId:'',approverId:'',approvalRef:'',signatures:[],createdAt:at,updatedAt:at,version:1};
+  check(row.description.length>=8,'descriptionRequired',400);check(row.vendor.length>=2,'vendorRequired',400);
+  db.put('finance_records',row);audit(action,id);return {reference:row.reference};
+ }
+ if(action==='finance.review'){
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(u.role==='admin_finance'||director(u),'financeReviewerRequired',403);
+  check(r.status==='requested'&&r.requesterId!==u.id,'financeReviewConflict',403);
+  const receiptRef=str(p.receiptRef,160);check(receiptRef.length>=3,'receiptReferenceRequired',400);
+  const next={...r,status:'verified',reviewerId:u.id,receiptRef,reviewNote:str(p.reviewNote,1000),updatedAt:new Date(now).toISOString(),version:r.version+1};
+  db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
+ if(action==='finance.coApprove'){
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(u.role==='admin_finance'&&r.category==='capital'&&r.amount>50000&&r.amount<=250000,'financeCoApprovalRequired',403);
+  check(r.status==='verified'&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
+  const next={...r,status:'co_approved',coApproverId:u.id,coApprovalReference:str(p.reference,120),updatedAt:new Date(now).toISOString(),version:r.version+1};
+  check(next.coApprovalReference.length>=2,'coApprovalReferenceRequired',400);
+  db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
+ if(action==='finance.approve'){
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(director(u),'financeApproverRequired',403);
+  check(r.status==='verified'||r.status==='co_approved','financeNotVerified',400);
+  check(u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
+  if(r.category==='capital'&&r.amount>250000)fail('boardApprovalRequired',403);
+  if(r.category==='capital'&&r.amount>50000&&r.amount<=250000)check(r.status==='co_approved'&&r.coApproverId!==u.id,'financeCoApprovalRequired',403);
+  if(r.category!=='capital'&&r.budgeted&&r.amount>500000)fail('boardApprovalRequired',403);
+  if(r.category!=='capital'&&!r.budgeted&&r.amount>200000)fail('boardApprovalRequired',403);
+  const next={...r,status:'approved',approverId:u.id,approvalRef:str(p.approvalRef,120),approvedAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString(),version:r.version+1};
+  db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
+ if(action==='finance.reject'){
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(director(u),'financeApproverRequired',403);
+  check(!['paid','rejected'].includes(r.status)&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
+  const reason=str(p.reason,1000);check(reason.length>=8,'rejectionReasonRequired',400);
+  const next={...r,status:'rejected',approverId:u.id,rejectionReason:reason,updatedAt:new Date(now).toISOString(),version:r.version+1};
+  db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
+ }
+ if(action==='finance.sign'){
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(r.status==='approved','financeNotApproved',400);
+  const config=db.one('finance_config','bank-signatories');check(config?.signatories?.length>=2,'bankSignatoriesNotConfigured',400);
+  const signer=config.signatories.find(x=>x.id===u.id);check(!!signer,'notAuthorizedSignatory',403);
+  check(![r.requesterId,r.reviewerId,r.coApproverId,r.approverId].includes(u.id),'financeRoleConflict',403);
+  const paymentRef=str(p.paymentRef,160),paidOn=str(p.paidOn);check(paymentRef.length>=3&&date(paidOn),'paymentEvidenceRequired',400);
+  const signatures=[...(r.signatures||[])];check(!signatures.some(x=>x.signerId===u.id),'duplicatePaymentSignature',409);
+  if(signatures.length)check(signatures[0].paymentRef===paymentRef&&signatures[0].paidOn===paidOn,'paymentEvidenceMismatch',400);
+  signatures.push({signerId:u.id,group:signer.group,paymentRef,paidOn,signedAt:new Date(now).toISOString()});
+  if(signatures.length>=2){
+   check(signatures.length===2&&signatures.some(x=>x.group==='A')&&(signatures.some(x=>x.group==='B')||signatures.filter(x=>x.group==='A').length===2),'dualSignatureRuleFailed',403);
+  }
+  const next={...r,signatures,status:signatures.length===2?'paid':'approved',paymentRef,paidOn,updatedAt:new Date(now).toISOString(),version:r.version+1};
+  db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version,status:next.status};
+ }
  if(action==='governance.list'){
   const records=all().filter(canView).map(safeRecord);
   const targets=kind=>[...(kind==='center'?[]:centers().map(c=>({region:c.region,centerId:c.id,name:[c.direction,c.name].filter(Boolean).join(' — ')}))),...['center','project','committee','meeting','progress'].includes(kind)?['country','international'].map(region=>({region,centerId:''})):[]];
