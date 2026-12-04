@@ -242,7 +242,7 @@ test('Finance and Safeguarding workspaces render and submit through shared comma
  await page.locator('#gaiusV11 [data-section="governance"]').click();
  await page.locator('#governancePanel').getByRole('button',{name:'Finance & expenses'}).click();
  await expect(page.locator('#governancePanel')).toContainText('New expense requisition');
- await page.locator('#governancePanel input[name="description"]').fill('Purchase approved learning resources for the center.');
+ await page.locator('#governancePanel textarea[name="description"]').fill('Purchase approved learning resources for the center.');
  await page.locator('#governancePanel input[name="vendor"]').fill('Local supplier');
  await page.locator('#governancePanel input[name="amount"]').fill('1500');
  await page.locator('#governancePanel').getByRole('button',{name:'Submit requisition'}).click();
