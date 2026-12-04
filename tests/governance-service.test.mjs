@@ -90,7 +90,7 @@ test('finance requisition enforces requester, reviewer, approver and two bank si
  x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-RES-2026-01'});
  const first=x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'});
  assert.equal(first.status,'approved');
- assert.throws(()=>x.call('h','finance.sign',{id:record().id,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/duplicatePaymentSignature/);
+ assert.throws(()=>x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/duplicatePaymentSignature/);
  const second=x.call('m','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'});
  assert.equal(second.status,'paid');
  assert.equal(record().signatures.length,2);
