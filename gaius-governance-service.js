@@ -116,7 +116,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='safeguarding.list'){
   const cases=db.all('safeguarding_cases').filter(r=>director(u)||r.assignedFocalId===u.id||r.assignedInvestigatorId===u.id);
-  return {cases:cases.map(r=>({...r,reporterId:director(u)?r.reporterId:undefined,history:r.history||[]}))};
+  return {cases:cases.map(r=>({...r,reporterId:director(u)?r.reporterId:undefined,history:r.history||[]})),assignees:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[]};
  }
  if(action==='safeguarding.update'){
   const r=db.one('safeguarding_cases',str(p.id));check(r,'missing',404);
