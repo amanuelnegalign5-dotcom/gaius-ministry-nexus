@@ -69,7 +69,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
   field(form,'amount',tr('መጠን (ETB)','Amount (ETB)'),'number','',true);
   field(form,'category',tr('የወጪ ምድብ','Expense type'),[['operational','Operational'],['capital','Capital expenditure'],['petty_cash','Petty cash (single item ≤ ETB 2,000)']],'operational',true);
   field(form,'budgeted',tr('በተፈቀደ በጀት ውስጥ ነው?','Covered by approved budget?'),[['true','Yes'],['false','No']],(initial.budgets||[]).some(b=>b.status==='approved')?'true':'false',true);
-  field(form,'budgetId',tr('የተፈቀደ የበጀት መስመር (በጀት ከተመደበ)','Approved budget line (if budgeted)'),[['','—'],...(initial.budgets||[]).filter(b=>b.status==='approved').map(b=>[b.id,b.name+' · '+b.year+' · '+b.amount+' ETB'])],'');
+  field(form,'budgetId',tr('የተፈቀደ የበጀት መስመር (በጀት ከተመደበ)','Approved budget line (if budgeted)'),[['','—'],...(initial.budgets||[]).filter(b=>b.status==='approved').map(b=>[b.id,b.name+' · '+b.year+' · '+b.amount+' ETB · '+b.fundType+(b.fundCode?' · '+b.fundCode:'')])],'');
   field(form,'fundType',tr('የፈንድ ዓይነት','Fund type'),[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);
   field(form,'fundCode',tr('የተገደበ ፈንድ ኮድ (ካለ)','Restricted fund code (if applicable)'),'text','');
   form.append(el('button',tr('ጥያቄ አስገባ','Submit requisition'),{type:'submit',class:'btn'}));
@@ -79,6 +79,28 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
   async function loadFinance(){try{
    const data=await store.command('finance.list',{});if(mark!==seq||!dialog.isConnected)return;
    list.replaceChildren(el('h4',tr('የፋይናንስ መዝገቦች','Finance records')));
+   if(snapshot.capabilities.director||me.role==='admin_finance'){
+    const df=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:10px;'});
+    df.append(el('h4',tr('የልገሳ መዝገብ አስገባ','Register a donation')),el('p',tr('ልገሳ ወደ ድርጅቱ ይፋዊ የባንክ ሂሳብ ብቻ መግባት አለበት። የባንክ ማጣቀሻ እና የምንጭ ማረጋገጫ ያስፈልጋሉ።','Record only donations received into an official organizational bank account; bank and source verification are required.')));
+    field(df,'donorName','Donor / organization name','text','',true);field(df,'donorType','Donor type',[['individual','Individual'],['organization','Organization']],'organization',true);
+    field(df,'source','Source and legitimacy details','textarea','',true);field(df,'amount','Donation amount (ETB)','number','',true);
+    field(df,'fundType','Restriction',[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);field(df,'purpose','Donor purpose / restriction','textarea','');
+    field(df,'donorRestrictionReference','Written donor restriction reference (restricted gifts)','text','');field(df,'bankReference','Official bank transaction reference','text','',true);
+    field(df,'receivedOn','Received date','date',new Date().toISOString().slice(0,10),true);
+    df.append(el('button',tr('ልገሳ መዝግብ','Record donation'),{type:'submit',class:'btn'}));
+    df.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(df));p.amount=Number(p.amount);try{const result=await store.command('finance.donation.submit',p);msg(tr('ልገሳው ለምንጭ ማረጋገጫ ተመዝግቧል። ','Donation recorded for source vetting: ')+result.reference);await loadFinance();}catch(err){msg(err.message);}};
+    list.append(df);
+    const ds=el('section');ds.append(el('h4',tr('የልገሳ መዝገቦች','Donation register')));
+    for(const d of data.donations||[]){const card=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:10px;padding:10px;margin:8px 0;'});card.append(el('h4',d.reference+' · '+d.status),el('p',d.donorName+' · '+d.amount+' ETB · '+d.fundType),el('p',d.purpose||'Unrestricted gift'),el('p','Bank ref: '+d.bankReference+' · Recorded by: '+d.recorderName));
+     if(d.status==='pending_vetting'&&d.recordedBy!==me.id){const vf=el('form',null,{style:'display:grid;gap:8px;'});field(vf,'result','Source vetting result',[['cleared','Cleared'],['rejected','Rejected']],'cleared',true);field(vf,'sourceCheckReference','Source verification reference','text','',true);field(vf,'vettingNote','Vetting note','textarea','');vf.append(el('button','Save source vetting',{type:'submit',class:'btn'}));vf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(vf));p.id=d.id;p.version=d.version;try{await store.command('finance.donation.vet',p);await loadFinance();}catch(err){msg(err.message);}};card.append(vf);}
+     if(d.status==='cleared'&&d.recordedBy!==me.id&&d.vettedBy!==me.id){const rf=el('form',null,{style:'display:grid;gap:8px;'});field(rf,'receiptNumber','Official receipt number','text','',true);rf.append(el('button','Issue official receipt',{type:'submit',class:'btn'}));rf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(rf));p.id=d.id;p.version=d.version;try{const result=await store.command('finance.donation.receipt',p);msg(result.fundCode?'Restricted fund created: '+result.fundCode:'Official receipt recorded.');await loadFinance();}catch(err){msg(err.message);}};card.append(rf);}
+     if(d.receiptNumber)card.append(el('p','Receipt: '+d.receiptNumber+(d.fundCode?' · Fund: '+d.fundCode:'')));
+     ds.append(card);
+    }
+    if(!(data.donations||[]).length)ds.append(el('p',tr('የተመዘገበ ልገሳ የለም።','No donations recorded yet.')));
+    list.append(ds);
+    if((data.funds||[]).length){const fs=el('section');fs.append(el('h4',tr('የተገደቡ ፈንዶች','Restricted funds')));for(const f of data.funds)fs.append(el('p',f.fundCode+' · '+f.purpose+' · received '+f.receivedAmount+' ETB · allocated '+f.allocatedAmount+' ETB · spent '+f.spentAmount+' ETB · unallocated '+f.unallocatedBalance+' ETB'));list.append(fs);}
+   }
    if(snapshot.capabilities.director){
     const bf=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:10px;'});
     bf.append(el('h4',tr('ዓመታዊ በጀት መስመር ፍጠር','Create annual budget line')));
@@ -110,7 +132,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
     const box=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:12px;margin:10px 0;'});
     box.append(el('h4',r.reference+' · '+r.status),el('p',r.amount+' ETB · '+r.category+' · '+(r.budgeted?'Budgeted: '+(r.budgetName||r.budgetReference):'Unbudgeted')+' · '+r.fundType),el('p',r.description),el('p',tr('አቅራቢ፦ ','Vendor: ')+r.vendor+' · '+tr('ጠያቂ፦ ','Requester: ')+r.requesterName),el('p',tr('Finance ገምጋሚ፦ ','Finance reviewer: ')+(r.reviewerName||'—')+' · '+tr('አጽዳቂ፦ ','Approver: ')+(r.approverName||'—')));
     if(r.status==='requested'&&(me.role==='admin_finance'||snapshot.capabilities.director)&&r.requesterId!==me.id){
-     const rf=el('form',null,{style:'display:grid;gap:8px;'});field(rf,'receiptRef','Invoice / receipt reference','text','',true);field(rf,'reviewNote','Review notes','textarea','');rf.append(el('button','Verify documents',{type:'submit',class:'btn'}));rf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(rf));p.id=r.id;p.version=r.version;try{await store.command('finance.review',p);await loadFinance();}catch(err){msg(err.message);}};box.append(rf);
+     const rf=el('form',null,{style:'display:grid;gap:8px;'});field(rf,'receiptRef','Invoice / receipt reference','text','',true);field(rf,'reviewNote','Review notes','textarea','');if(r.fundType==='restricted')field(rf,'restrictedPurposeConfirmed','I confirm the expense matches donor restriction',[['true','Confirmed'],['false','Not confirmed']],'false',true);rf.append(el('button','Verify documents',{type:'submit',class:'btn'}));rf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(rf));p.id=r.id;p.version=r.version;if(p.restrictedPurposeConfirmed!==undefined)p.restrictedPurposeConfirmed=p.restrictedPurposeConfirmed==='true';try{await store.command('finance.review',p);await loadFinance();}catch(err){msg(err.message);}};box.append(rf);
     }
     if(r.category==='capital'&&r.amount>50000&&r.amount<=250000&&r.status==='verified'&&me.role==='admin_finance'&&r.requesterId!==me.id&&r.reviewerId!==me.id){
      const cf=el('form',null,{style:'display:grid;gap:8px;'});field(cf,'reference','Admin & Finance co-approval reference','text','',true);cf.append(el('button','Record finance co-approval',{type:'submit',class:'btn'}));cf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(cf));p.id=r.id;p.version=r.version;try{await store.command('finance.coApprove',p);await loadFinance();}catch(err){msg(err.message);}};box.append(cf);
