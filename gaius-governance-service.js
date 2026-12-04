@@ -160,7 +160,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='finance.list'){
   const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
-  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&['approved','paid'].includes(r.status));
+  const ownCenter=resolveCenter(u)?.id||'';
+  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&['approved','paid'].includes(r.status)||senior(u)&&r.centerId===ownCenter&&r.budgeted&&r.amount<=20000);
   return {records:records.map(r=>({...r,requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
  }
  if(action==='finance.submit'){
