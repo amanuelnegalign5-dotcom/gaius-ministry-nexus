@@ -51,6 +51,7 @@ test('safeguarding intake is Tier 4 isolated and follows assigned case workflow'
  assert.throws(()=>x.call('d','safeguarding.update',{id:first.id,version:first.version,status:'triaged'}),/triageIncomplete/);
  const triaged=x.call('d','safeguarding.update',{id:first.id,version:first.version,severity:'high',assignedFocalId:'h',assignedInvestigatorId:'m',status:'triaged',note:'Independent safeguarding focal person assigned.'});
  assert.equal(x.call('h','safeguarding.list').cases.length,1);
+ assert.equal(x.call('h','safeguarding.list').cases[0].history[0].actorId,undefined);
  assert.equal(x.call('m','safeguarding.list').cases.length,1);
  assert.equal(x.call('s','safeguarding.list').cases.length,0);
  assert.throws(()=>x.call('h','safeguarding.update',{id:first.id,version:triaged.version,status:'investigation',note:'Investigate'}),/caseStatusInvalid/);
