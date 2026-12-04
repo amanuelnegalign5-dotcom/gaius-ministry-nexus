@@ -120,3 +120,14 @@ test('finance signatory set must be board-referenced and include Group A',()=>{
  assert.throws(()=>x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'B'},{id:'m',group:'B'}],boardResolutionReference:'BR-1'}),/groupASignatoryRequired/);
  assert.throws(()=>x.call('f','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BR-1'}),/financeAuthorityRequired/);
 });
+
+
+test('center senior leader may approve only small budgeted expense for own center',()=>{
+ const x=setup();
+ const r=x.call('m','finance.submit',{centerId:x.east,description:'Approved weekly center program supplies',vendor:'Center vendor',amount:20000,category:'operational',budgeted:true,budgetReference:'CENTER-FY27-01',fundType:'unrestricted'});
+ const row=x.call('d','finance.list').records.find(z=>z.reference===r.reference);
+ x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'CENTER-INV-01'});
+ const verified=x.call('d','finance.list').records.find(z=>z.id===row.id);
+ x.call('s','finance.approve',{id:row.id,version:verified.version,approvalRef:'CENTER-LEAD-APPROVAL'});
+ assert.equal(x.call('d','finance.list').records.find(z=>z.id===row.id).status,'approved');
+});
