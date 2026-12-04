@@ -35,7 +35,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 - Capital expenditure above ETB 50,000 and up to ETB 250,000 requires a separate `admin_finance` co-approval.
 - Requests above the supported approval limits are blocked for Board approval: budgeted operational above ETB 500,000, unbudgeted operational above ETB 200,000, and capital expenditure above ETB 250,000.
 - Petty-cash single-item requests are capped at ETB 2,000.
-- Directors can record Board-referenced bank signatory groups. Two distinct designated signatories must attest the same payment reference/date; the supported combinations are Group A + Group B or two Group A signatories.
+- Directors can record Board-referenced bank signatory groups. The authorized roster is frozen onto each requisition at approval so later roster changes cannot silently change who may attest that payment. Two distinct designated signatories must attest the same payment reference/date; the supported combinations are Group A + Group B or two Group A signatories.
 - Request, review, co-approval, approval, and payment attestation are separate actors. Records use optimistic version checks and audit metadata.
 - The application records payment evidence after an external bank payment; it does not initiate bank transfers.
 
@@ -56,7 +56,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 - Invoice/receipt references are recorded, but file evidence upload is not part of this slice.
 - The ETB 10,000 petty-cash float ceiling, petty-cash replenishment, cash counts, advances and settlement process are not yet implemented; only the ETB 2,000 single-item limit is enforced here.
 - The current role model does not represent every Deputy Director, Finance Manager, Finance Committee and Board approval tier. Amounts beyond supported authority are blocked for offline Board approval; supported lower tiers may use a higher Director approval than the minimum authority in the DOA.
-- Signatory groups are entered against a Board resolution reference; the application does not independently verify bank mandates or connect to a bank.
+- Signatory groups are entered against a Board resolution reference before approval; the application does not independently verify bank mandates or connect to a bank.
 - Monthly bank reconciliation, quarterly budget review, external audit workflow and donor CRM remain outstanding.
 
 ## Release gates
