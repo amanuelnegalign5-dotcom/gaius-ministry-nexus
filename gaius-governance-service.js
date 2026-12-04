@@ -147,6 +147,28 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   next.updatedAt=at;next.version=r.version+1;
   db.put('safeguarding_cases',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
+ if(action==='finance.budget.create'){
+  check(director(u),'financeAuthorityRequired',403);
+  const amount=Number(p.amount),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
+  check(Number.isFinite(amount)&&amount>0&&amount<=100000000,'budgetAmountInvalid',400);
+  check(!centerId||!!c,'centerInvalid',400);
+  const name=str(p.name,160),year=str(p.year,4),category=str(p.category);
+  check(name.length>=3&&/^20\\d{2}$/.test(year),'budgetDetailsRequired',400);
+  check(['operational','capital'].includes(category),'budgetCategoryInvalid',400);
+  const fundType=str(p.fundType)||'unrestricted',fundCode=str(p.fundCode,120);
+  check(['restricted','unrestricted'].includes(fundType)&& (fundType!=='restricted'||fundCode.length>=2),'budgetFundInvalid',400);
+  const id=idFactory(),at=new Date(now).toISOString();
+  db.put('finance_budgets',{id,name,year,category,centerId,region:c?.region||region(u),department:str(p.department),amount:Math.round(amount*100)/100,currency:'ETB',fundType,fundCode,purpose:str(p.purpose,1000),status:'draft',createdBy:u.id,createdAt:at,version:1});
+  audit(action,id);return {id};
+ }
+ if(action==='finance.budget.approve'){
+  check(director(u),'financeAuthorityRequired',403);
+  const b=db.one('finance_budgets',str(p.id));check(b,'missing',404);
+  check(b.version===p.version,'conflict',409);check(b.status==='draft','budgetNotDraft',400);
+  const reference=str(p.boardResolutionReference,120);check(reference.length>=3,'boardResolutionRequired',400);
+  const next={...b,status:'approved',boardResolutionReference:reference,approvedBy:u.id,approvedAt:new Date(now).toISOString(),version:b.version+1};
+  db.put('finance_budgets',next);audit(action,b.id);return {id:b.id,version:next.version};
+ }
  if(action==='finance.setSignatories'){
   check(director(u),'financeAuthorityRequired',403);
   check(Array.isArray(p.signatories)&&p.signatories.length>=2&&p.signatories.length<=8,'signatoriesRequired',400);
@@ -162,7 +184,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
   const ownCenter=resolveCenter(u)?.id||'';
   const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&['approved','paid'].includes(r.status)||senior(u)&&r.centerId===ownCenter&&r.budgeted&&r.amount<=20000);
-  return {records:records.map(r=>({...r,requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
+  return {records:records.map(r=>({...r,budgetName:db.one('finance_budgets',r.budgetId)?.name||'',requesterName:db.one('users',r.requesterId)?.name||'',reviewerName:db.one('users',r.reviewerId)?.name||'',approverName:db.one('users',r.approverId)?.name||'',coApproverName:db.one('users',r.coApproverId)?.name||'',signatures:(r.signatures||[]).map(x=>({...x,signerName:db.one('users',x.signerId)?.name||''}))})),budgets:db.all('finance_budgets').filter(b=>director(u)||u.role==='admin_finance'||(ownCenter&&b.centerId===ownCenter)).map(b=>({...b,usedAmount:db.all('finance_records').filter(r=>r.budgetId===b.id&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0)})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,activeUsers:director(u)?db.all('users').filter(x=>live(x)).map(x=>({id:x.id,name:x.name,role:x.role})):[],mySignatoryGroup:my?.group||''};
  }
  if(action==='finance.submit'){
   const amount=Number(p.amount),category=str(p.category),centerId=str(p.centerId),c=centerId?centers().find(x=>x.id===centerId):null;
@@ -170,12 +192,15 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(['operational','capital','petty_cash'].includes(category),'expenseCategoryInvalid',400);
   check(!centerId||!!c,'centerInvalid',400);
   check(typeof p.budgeted==='boolean','budgetStatusRequired',400);
-  const budgetReference=str(p.budgetReference,120);check(!p.budgeted||budgetReference.length>=2,'budgetReferenceRequired',400);
+  const budgetId=str(p.budgetId),budgetedBudget=p.budgeted?db.one('finance_budgets',budgetId):null;
+  check(!p.budgeted||budgetedBudget?.status==='approved','approvedBudgetRequired',400);
   const fundType=str(p.fundType)||'unrestricted';check(['restricted','unrestricted'].includes(fundType),'fundTypeInvalid',400);
   const fundCode=str(p.fundCode,120);check(fundType!=='restricted'||fundCode.length>=2,'restrictedFundCodeRequired',400);
+  if(p.budgeted){check(budgetedBudget.category===category&&budgetedBudget.fundType===fundType&&budgetedBudget.fundCode===fundCode,'budgetMismatch',400);check((budgetedBudget.centerId||'')===centerId,'budgetCenterMismatch',400);check(!budgetedBudget.department||budgetedBudget.department===str(p.department||u.department),'budgetDepartmentMismatch',400);const used=db.all('finance_records').filter(r=>r.budgetId===budgetId&&r.status!=='rejected').reduce((n,r)=>n+r.amount,0);check(used+amount<=budgetedBudget.amount,'budgetExceeded',400);}
+  const budgetReference=p.budgeted?budgetedBudget.name+' / '+budgetedBudget.year:str(p.budgetReference,120);
   if(category==='petty_cash')check(amount<=2000,'pettyCashSingleExpenseLimit',400);
   const id=idFactory(),at=new Date(now).toISOString();
-  const row={id,reference:'FIN-'+id.slice(0,8).toUpperCase(),requesterId:u.id,centerId,region:c?.region||region(u),department:str(p.department||u.department),description:str(p.description,2000),vendor:str(p.vendor,240),amount:Math.round(amount*100)/100,currency:'ETB',category,budgeted:p.budgeted,budgetReference,fundType,fundCode,status:'requested',reviewerId:'',receiptRef:'',reviewNote:'',coApproverId:'',approverId:'',approvalRef:'',signatures:[],createdAt:at,updatedAt:at,version:1};
+  const row={id,reference:'FIN-'+id.slice(0,8).toUpperCase(),requesterId:u.id,centerId,region:c?.region||region(u),department:str(p.department||u.department),description:str(p.description,2000),vendor:str(p.vendor,240),amount:Math.round(amount*100)/100,currency:'ETB',category,budgeted:p.budgeted,budgetId:p.budgeted?budgetId:'',budgetReference,fundType,fundCode,status:'requested',reviewerId:'',receiptRef:'',reviewNote:'',coApproverId:'',approverId:'',approvalRef:'',signatures:[],createdAt:at,updatedAt:at,version:1};
   check(row.description.length>=8,'descriptionRequired',400);check(row.vendor.length>=2,'vendorRequired',400);
   db.put('finance_records',row);audit(action,id);return {reference:row.reference};
  }
