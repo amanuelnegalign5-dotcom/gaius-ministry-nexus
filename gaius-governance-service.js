@@ -82,7 +82,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const centerRole=x=>live(x)&&[...leaders,...potential,'volunteer'].includes(x.role);
  const validRegion=r=>['country','international'].includes(r);
  const region=x=>x.role==='country_director'?'country':x.role==='international_director'?'international':'';
- const kindMap={center:'center_registry',child:'member_registry',project:'community_projects',committee:'document_committee',mentee:'mentorship',progress:'department_plan_tracking',meeting:'director_visits',attendance:'center_attendance'};
+ const kindMap={center:'center_registry',readiness:'center_registry',child:'member_registry',project:'community_projects',committee:'document_committee',mentee:'mentorship',progress:'department_plan_tracking',meeting:'director_visits',attendance:'center_attendance'};
  const kinds=Object.keys(kindMap);
  const actTypes=['view','create','edit','approve','archive','export'];
  const modules=[...Object.values(kindMap),'hq_plans','hq_reports','center_plans','center_reports','monday_program','monday_attendance','department_catalog','succession','advisory_board','documents','alumni','annual_events','fundraising','finance','partnerships','evaluation','media','administration','user_management','analytics','teaching'];
@@ -167,6 +167,20 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(['','A','B','C'].includes(row.level)&&['active','planned','forming','inactive','archived'].includes(row.status),'levelInvalid',400);
   row.levelHistory=[...(old?.levelHistory||[]),...((old?.level||'')!==row.level?[{from:old?.level||'',to:row.level,at:row.updatedAt,by:u.id,reason:str(p.levelReason)}]:[])];
   if(old&&old.level!==row.level)check(str(p.levelReason),'levelReasonRequired',400);
+ }else if(kind==='readiness'){
+  const gates=['safeguarding','leadership','finance','programQuality','facilitySafety'];
+  for(const gate of gates){row[gate]=str(p[gate])||'not_assessed';check(['not_assessed','not_ready','ready'].includes(row[gate]),'readinessGateInvalid',400);}
+  row.readinessNote=str(p.readinessNote,2000);row.assessedOn=str(p.assessedOn);check(!row.assessedOn||date(row.assessedOn),'dateInvalid',400);
+  check(['draft','submitted','approved'].includes(row.status),'readinessStatusInvalid',400);
+  if(row.status==='approved'){
+   check(director(u),'readinessApprovalRequiresDirector',403);
+   check(gates.every(g=>row[g]==='ready'),'readinessGatesIncomplete',400);
+   row.reviewedAt=new Date(now).toISOString();row.reviewedBy=u.id;
+  }else if(old?.status==='approved'){
+   check(director(u),'readinessApprovalLocked',403);
+   row.reviewedAt=null;row.reviewedBy=null;
+  }
+  row.gatesComplete=gates.every(g=>row[g]==='ready');
  }else if(kind==='child'){
   row.level=Number(p.level||0);row.joinedOn=str(p.joinedOn);row.leftOn=str(p.leftOn);row.lastVisit=str(p.lastVisit);row.firstVisit=str(p.firstVisit);row.exitReason=str(p.exitReason,1000);row.mentorId=str(p.mentorId);row.batch=str(p.batch);row.church=str(p.church);row.talents=str(p.talents,1000);row.photoId=old?.photoId||null;
   check([0,1,2,3].includes(row.level)&&['guest','potential','active','intern','volunteer','alumni','exited','transferred'].includes(row.status),'statusInvalid',400);
