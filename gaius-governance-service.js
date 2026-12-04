@@ -153,7 +153,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(Number.isFinite(amount)&&amount>0&&amount<=100000000,'budgetAmountInvalid',400);
   check(!centerId||!!c,'centerInvalid',400);
   const name=str(p.name,160),year=str(p.year,4),category=str(p.category);
-  check(name.length>=3&&/^20\\d{2}$/.test(year),'budgetDetailsRequired',400);
+  check(name.length>=3&&/^20\d{2}$/.test(year),'budgetDetailsRequired',400);
   check(['operational','capital'].includes(category),'budgetCategoryInvalid',400);
   const fundType=str(p.fundType)||'unrestricted',fundCode=str(p.fundCode,120);
   check(['restricted','unrestricted'].includes(fundType)&& (fundType!=='restricted'||fundCode.length>=2),'budgetFundInvalid',400);
