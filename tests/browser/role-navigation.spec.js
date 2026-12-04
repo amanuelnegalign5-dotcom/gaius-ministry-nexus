@@ -215,3 +215,41 @@ test('rapid authorized navigation reuses one state request; explicit refresh sti
  expect(requests).toBe(initial+1);
  console.log('PERFORMANCE CHECK: seven page changes and Nexus entry used 0 additional state requests; explicit refresh used 1.');
 });
+
+
+test('Finance and Safeguarding workspaces render and submit through shared commands',async({page})=>{
+ await page.route('**/gaius-config.js',route=>route.fulfill({contentType:'application/javascript',body:"window.GAIUS_CONFIG={apiUrl:location.origin+'/mock-api'};"}));
+ const me={id:'fixture',name:'Test Center Leader',username:'fixture',role:'center_leader',center:'Gerji',department:'Worship Team',accountStatus:'active',adminPermissions:['center:attendance'],_v:1};
+ const snapshot={me,directory:[me],former:[],users:[],reports:[],plans:[],reviews:[],comments:[],attendance:[],projects:[],announcements:[],documents:[],audit:[],v11:{records:[],files:[],capabilities:{director:false,oversight:false,canApprove:false,allowedKinds:['plans6','monthly','centerAttendance'],readableKinds:['plans6','monthly','centerAttendance'],canUploadFile:true,defaultScopeType:'center',defaultScopeId:'Gerji',hqReports:false}},services:{mediaUploads:true,maxFileBytes:1048576}};
+ const governance={records:[{id:'g',kind:'center',name:'Gerji',region:'country',country:'ET',status:'active',version:1}],grants:[],capabilities:{director:false,centerRole:true,centerId:'g',hq:false,canManageAttendance:true,canManageChildren:false,canManageMentorship:false,canMentor:true,visibleKinds:['center','child','mentee','progress','attendance'],createTargets:{}},participants:[{id:'fixture',name:me.name,centerId:'g'}],mentors:[],eligibleHQ:[]};
+ await page.route('**/mock-api/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.endsWith('/info'))return route.fulfill({json:{bootstrap:false,emailRecovery:false}});
+  if(path.endsWith('/state'))return route.fulfill({json:snapshot});
+  if(path.endsWith('/command')){
+   const action=route.request().postDataJSON().action;
+   if(action==='governance.list')return route.fulfill({json:governance});
+   if(action==='finance.list')return route.fulfill({json:{records:[],budgets:[],activeUsers:[],bankSignatories:[],mySignatoryGroup:''}});
+   if(action==='finance.submit')return route.fulfill({json:{reference:'FIN-TEST-0001'}});
+   if(action==='safeguarding.list')return route.fulfill({json:{cases:[],assignees:[]}});
+   if(action==='safeguarding.submit')return route.fulfill({json:{caseRef:'SAF-TEST-0001'}});
+  }
+  return route.fulfill({status:400,json:{error:'unknown'}});
+ });
+ await page.addInitScript(()=>{localStorage.gLang='en';sessionStorage.setItem('gaius.v10.session:'+location.origin+'/mock-api','synthetic-token');});
+ await page.goto('http://127.0.0.1:4173/index.html');
+ await expect(page.locator('#gaiusV11 .v11nav')).toBeVisible();
+ await page.locator('#gaiusV11 [data-section="governance"]').click();
+ await page.locator('#governancePanel').getByRole('button',{name:'Finance & expenses'}).click();
+ await expect(page.locator('#governancePanel')).toContainText('New expense requisition');
+ await page.locator('#governancePanel input[name="description"]').fill('Purchase approved learning resources for the center.');
+ await page.locator('#governancePanel input[name="vendor"]').fill('Local supplier');
+ await page.locator('#governancePanel input[name="amount"]').fill('1500');
+ await page.locator('#governancePanel').getByRole('button',{name:'Submit requisition'}).click();
+ await expect(page.locator('#governancePanel')).toContainText('FIN-TEST-0001');
+ await page.locator('#governancePanel').getByRole('button',{name:'Safeguarding'}).click();
+ await expect(page.locator('#governancePanel')).toContainText('Submit confidential report');
+ await page.locator('#governancePanel textarea[name="narrative"]').fill('A concern has been reported and needs confidential follow-up.');
+ await page.locator('#governancePanel').getByRole('button',{name:'Submit confidential report'}).click();
+ await expect(page.locator('#governancePanel')).toContainText('SAF-TEST-0001');
+});
