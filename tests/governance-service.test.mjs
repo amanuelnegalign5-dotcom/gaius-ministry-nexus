@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {governanceService,GOVERNANCE_CATALOG} from '../gaius-governance-service.js';
 function setup(){
  let n=0,now=Date.parse('2026-11-25T12:00:00Z');
- const users=[{id:'d',name:'Director',role:'country_director',accountStatus:'active'},{id:'i',name:'International',role:'international_director',accountStatus:'active'},{id:'h',name:'HQ',role:'followup_leader',accountStatus:'active'},{id:'s',name:'Senior',role:'center_senior_leader',center:'East',accountStatus:'active'},{id:'m',name:'Mentor',role:'center_leader',center:'East',department:'Worship',accountStatus:'active'},{id:'w',name:'West',role:'center_senior_leader',center:'West',accountStatus:'active'},{id:'p',name:'Potential',role:'potential_center_leader',center:'East',accountStatus:'active'}];
+ const users=[{id:'d',name:'Director',role:'country_director',accountStatus:'active'},{id:'i',name:'International',role:'international_director',accountStatus:'active'},{id:'h',name:'HQ',role:'followup_leader',accountStatus:'active'},{id:'f',name:'Finance',role:'admin_finance',accountStatus:'active'},{id:'f2',name:'Finance Two',role:'admin_finance',accountStatus:'active'},{id:'s',name:'Senior',role:'center_senior_leader',center:'East',accountStatus:'active'},{id:'m',name:'Mentor',role:'center_leader',center:'East',department:'Worship',accountStatus:'active'},{id:'w',name:'West',role:'center_senior_leader',center:'West',accountStatus:'active'},{id:'p',name:'Potential',role:'potential_center_leader',center:'East',accountStatus:'active'}];
  const map=new Map([['users',users]]);
  const db={all:k=>map.get(k)||[],one(k,id){return this.all(k).find(r=>r.id===id)||null},put(k,r){map.set(k,[...this.all(k).filter(x=>x.id!==r.id),r])},drop(k,id){map.set(k,this.all(k).filter(r=>r.id!==id))}};
  const call=(who,action,p={})=>governanceService(db,db.one('users',who),action,p,now,()=>String(++n),GOVERNANCE_CATALOG);
@@ -70,4 +70,53 @@ test('safeguarding submission validates minimum report fields and prevents same 
  const c=x.call('d','safeguarding.list').cases.find(z=>z.id);
  assert.ok(c);
  assert.throws(()=>x.call('d','safeguarding.update',{id:c.id,version:c.version,severity:'critical',assignedFocalId:'h',assignedInvestigatorId:'h',status:'triaged'}),/investigatorInvalid/);
+});
+
+
+test('finance requisition enforces requester, reviewer, approver and two bank signatories',()=>{
+ const x=setup();
+ const r=x.call('s','finance.submit',{centerId:x.east,description:'Purchase teaching materials for weekly discipleship.',vendor:'Local supplier',amount:15000,category:'operational',budgeted:true,budgetReference:'FY27-EDU-04',fundType:'unrestricted'});
+ assert.match(r.reference,/^FIN-/);
+ const record=()=>x.call('d','finance.list').records.find(z=>z.reference===r.reference);
+ assert.equal(record().status,'requested');
+ assert.throws(()=>x.call('s','finance.review',{id:record().id,receiptRef:'INV-1'}),/financeReviewerRequired/);
+ assert.throws(()=>x.call('f','finance.approve',{id:record().id}),/financeApproverRequired/);
+ const reviewed=x.call('f','finance.review',{id:record().id,receiptRef:'INV-2026-11',reviewNote:'Invoice and budget reference checked.'});
+ assert.throws(()=>x.call('f','finance.approve',{id:record().id}),/financeApproverRequired/);
+ assert.throws(()=>x.call('s','finance.approve',{id:record().id}),/financeApproverRequired/);
+ const approved=x.call('d','finance.approve',{id:record().id,approvalRef:'DIR-APP-01'});
+ assert.equal(record().status,'approved');
+ assert.throws(()=>x.call('h','finance.sign',{id:record().id,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/bankSignatoriesNotConfigured/);
+ x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-RES-2026-01'});
+ const first=x.call('h','finance.sign',{id:record().id,paymentRef:'BANK-001',paidOn:'2026-11-25'});
+ assert.equal(first.status,'approved');
+ assert.throws(()=>x.call('h','finance.sign',{id:record().id,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/duplicatePaymentSignature/);
+ const second=x.call('m','finance.sign',{id:record().id,paymentRef:'BANK-001',paidOn:'2026-11-25'});
+ assert.equal(second.status,'paid');
+ assert.equal(record().signatures.length,2);
+ assert.equal(x.call('s','finance.list').records.length,1);
+});
+test('finance policy caps, petty cash limit and restricted fund coding are enforced',()=>{
+ const x=setup();
+ assert.throws(()=>x.call('s','finance.submit',{description:'Petty cash purchase for office supplies',vendor:'Vendor',amount:2001,category:'petty_cash',budgeted:false,fundType:'unrestricted'}),/pettyCashSingleExpenseLimit/);
+ assert.throws(()=>x.call('s','finance.submit',{description:'Restricted program materials purchase',vendor:'Vendor',amount:1000,category:'petty_cash',budgeted:false,fundType:'restricted'}),/restrictedFundCodeRequired/);
+ const r=x.call('s','finance.submit',{description:'Large planned equipment procurement',vendor:'Supplier',amount:600000,category:'operational',budgeted:true,budgetReference:'FY27-CAP-01',fundType:'unrestricted'});
+ const row=x.call('d','finance.list').records.find(z=>z.reference===r.reference);
+ x.call('f','finance.review',{id:row.id,receiptRef:'INV-600K'});
+ assert.throws(()=>x.call('d','finance.approve',{id:row.id,approvalRef:'DIRECTOR'}),/boardApprovalRequired/);
+});
+test('capital procurement above 50,000 ETB requires a separate finance co-approval',()=>{
+ const x=setup();
+ const r=x.call('s','finance.submit',{description:'Capital purchase for center equipment',vendor:'Equipment supplier',amount:60000,category:'capital',budgeted:true,budgetReference:'FY27-CAP-02',fundType:'unrestricted'});
+ const row=()=>x.call('d','finance.list').records.find(z=>z.reference===r.reference);
+ x.call('f','finance.review',{id:row().id,receiptRef:'INV-CAP-01'});
+ assert.throws(()=>x.call('d','finance.approve',{id:row().id,approvalRef:'DIR-01'}),/financeCoApprovalRequired/);
+ x.call('f2','finance.coApprove',{id:row().id,reference:'AF-CO-01'});
+ x.call('d','finance.approve',{id:row().id,approvalRef:'DIR-02'});
+ assert.equal(row().status,'approved');
+});
+test('finance signatory set must be board-referenced and include Group A',()=>{
+ const x=setup();
+ assert.throws(()=>x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'B'},{id:'m',group:'B'}],boardResolutionReference:'BR-1'}),/groupASignatoryRequired/);
+ assert.throws(()=>x.call('f','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BR-1'}),/financeAuthorityRequired/);
 });
