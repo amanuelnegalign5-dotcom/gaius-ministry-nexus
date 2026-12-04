@@ -156,3 +156,39 @@ test('budgeted requisitions require approved matching budgets and cannot exceed 
  const b=x.call('d','finance.list').budgets.find(z=>z.id===budgetId);
  assert.equal(b.usedAmount,60000);
 });
+
+
+test('donation source vetting, receipt separation and restricted fund creation are enforced',()=>{
+ const x=setup();
+ const r=x.call('f','finance.donation.submit',{donorName:'Example Foundation',donorType:'organization',source:'Verified institutional bank transfer',amount:50000,fundType:'restricted',purpose:'Youth safeguarding training',donorRestrictionReference:'DONOR-AGREEMENT-01',bankReference:'BANK-DON-001',receivedOn:'2026-11-25'});
+ const donation=()=>x.call('d','finance.list').donations.find(z=>z.reference===r.reference);
+ assert.equal(donation().status,'pending_vetting');
+ assert.equal(x.call('s','finance.list').donations.length,0);
+ assert.throws(()=>x.call('f','finance.donation.vet',{id:donation().id,version:donation().version,result:'cleared',sourceCheckReference:'CHECK-01'}),/donationVettingConflict/);
+ x.call('d','finance.donation.vet',{id:donation().id,version:donation().version,result:'cleared',sourceCheckReference:'LEGAL-SOURCE-01',vettingNote:'Source review completed.'});
+ assert.throws(()=>x.call('d','finance.donation.receipt',{id:donation().id,version:donation().version,receiptNumber:'RCPT-001'}),/donationReceiptSeparationRequired/);
+ const receipt=x.call('f2','finance.donation.receipt',{id:donation().id,version:donation().version,receiptNumber:'RCPT-001'});
+ assert.match(receipt.fundCode,/^RF-/);
+ assert.equal(donation().status,'receipted');
+ assert.equal(donation().fundCode,receipt.fundCode);
+ assert.equal(x.call('f','finance.list').funds[0].receivedAmount,50000);
+});
+test('restricted donations can only fund approved purpose-linked budget lines and restricted expenses',()=>{
+ const x=setup();
+ const r=x.call('f','finance.donation.submit',{donorName:'Example Foundation',donorType:'organization',source:'Verified institutional bank transfer',amount:50000,fundType:'restricted',purpose:'Youth safeguarding training',donorRestrictionReference:'DONOR-AGREEMENT-02',bankReference:'BANK-DON-002',receivedOn:'2026-11-25'});
+ const d=()=>x.call('d','finance.list').donations.find(z=>z.reference===r.reference);
+ x.call('d','finance.donation.vet',{id:d().id,version:d().version,result:'cleared',sourceCheckReference:'SOURCE-02'});
+ x.call('f2','finance.donation.receipt',{id:d().id,version:d().version,receiptNumber:'RCPT-002'});
+ const fundCode=d().fundCode;
+ assert.throws(()=>x.call('d','finance.budget.create',{name:'Restricted budget',year:'2027',category:'operational',amount:40000,fundType:'restricted',fundCode:'UNKNOWN',purpose:'Youth safeguarding training'}),/restrictedFundNotFound/);
+ const b=x.call('d','finance.budget.create',{name:'Safeguarding training budget',year:'2027',category:'operational',amount:40000,fundType:'restricted',fundCode,purpose:'Youth safeguarding training activities'});
+ const budget=x.db.one('finance_budgets',b.id);
+ x.call('d','finance.budget.approve',{id:b.id,version:budget.version,boardResolutionReference:'BOARD-RESTRICTED-01'});
+ assert.throws(()=>x.call('s','finance.submit',{description:'Restricted training materials purchase',vendor:'Training supplier',amount:1000,category:'operational',budgeted:false,fundType:'restricted',fundCode}),/restrictedFundMustBeBudgeted/);
+ const expense=x.call('s','finance.submit',{description:'Restricted training materials purchase',vendor:'Training supplier',amount:30000,category:'operational',budgeted:true,budgetId:b.id,fundType:'restricted',fundCode});
+ const row=x.call('d','finance.list').records.find(z=>z.reference===expense.reference);
+ assert.throws(()=>x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'INV-RESTRICTED-01'}),/restrictedPurposeCheckRequired/);
+ x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'INV-RESTRICTED-01',restrictedPurposeConfirmed:true,reviewNote:'Donor restriction and purpose verified.'});
+ const fund=x.call('f','finance.list').funds.find(z=>z.fundCode===fundCode);
+ assert.equal(fund.unallocatedBalance,10000);
+});
