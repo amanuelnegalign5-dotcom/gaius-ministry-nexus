@@ -68,7 +68,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
   field(form,'vendor',tr('አቅራቢ / ተቀባይ','Vendor / payee'),'text','',true);
   field(form,'amount',tr('መጠን (ETB)','Amount (ETB)'),'number','',true);
   field(form,'category',tr('የወጪ ምድብ','Expense type'),[['operational','Operational'],['capital','Capital expenditure'],['petty_cash','Petty cash (single item ≤ ETB 2,000)']],'operational',true);
-  field(form,'budgeted',tr('በተፈቀደ በጀት ውስጥ ነው?','Covered by approved budget?'),[['true','Yes'],['false','No']],'true',true);
+  field(form,'budgeted',tr('በተፈቀደ በጀት ውስጥ ነው?','Covered by approved budget?'),[['true','Yes'],['false','No']],(initial.budgets||[]).some(b=>b.status==='approved')?'true':'false',true);
   field(form,'budgetId',tr('የተፈቀደ የበጀት መስመር (በጀት ከተመደበ)','Approved budget line (if budgeted)'),[['','—'],...(initial.budgets||[]).filter(b=>b.status==='approved').map(b=>[b.id,b.name+' · '+b.year+' · '+b.amount+' ETB'])],'');
   field(form,'fundType',tr('የፈንድ ዓይነት','Fund type'),[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);
   field(form,'fundCode',tr('የተገደበ ፈንድ ኮድ (ካለ)','Restricted fund code (if applicable)'),'text','');
