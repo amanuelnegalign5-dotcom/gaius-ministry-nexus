@@ -83,7 +83,7 @@ test('finance requisition enforces requester, reviewer, approver and two bank si
  assert.throws(()=>x.call('f','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
  const reviewed=x.call('f','finance.review',{id:record().id,version:record().version,receiptRef:'INV-2026-11',reviewNote:'Invoice and budget reference checked.'});
  assert.throws(()=>x.call('f','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
- assert.throws(()=>x.call('s','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
+ assert.throws(()=>x.call('w','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
  const approved=x.call('d','finance.approve',{id:record().id,version:record().version,approvalRef:'DIR-APP-01'});
  assert.equal(record().status,'approved');
  assert.throws(()=>x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/bankSignatoriesNotConfigured/);
