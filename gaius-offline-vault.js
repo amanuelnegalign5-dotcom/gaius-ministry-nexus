@@ -183,11 +183,14 @@ export async function queueDraft(owner,payload,requestId=crypto.randomUUID()){
  const v=unlocked;if(!v||v.owner!==owner||!draftAllowed(v.snapshot,payload))throw Error('Offline draft not permitted; reconnect or unlock offline storage');
  const id='draft:'+owner+':'+requestId;
  const existing=await get(id);if(existing)return;
- if(payload.id&&(await listDrafts(owner)).some(d=>d.payload.id===payload.id&&d.payload.kind===payload.kind))throw Error('A change for this record is already queued. Sync or discard it first.');
+ const queued=await listDrafts(owner);
+ if(payload.id&&queued.some(d=>d.payload.id===payload.id&&d.payload.kind===payload.kind))throw Error('A change for this record is already queued. Sync or discard it first.');
+ const lastCreated=queued.reduce((max,d)=>Math.max(max,Date.parse(d.createdAt)||0),0);
+ const createdAt=new Date(Math.max(Date.now(),lastCreated+1)).toISOString();
  const base=payload.id&&!payload.intent?v.snapshot.records?.find(r=>r.id===payload.id&&r.kind===payload.kind):null;
- const data={requestId,payload,createdAt:new Date().toISOString(),...(base?{base:{_v:base._v,status:base.status,data:base.data}}:{})};
+ const data={requestId,payload,createdAt,...(base?{base:{_v:base._v,status:base.status,data:base.data}}:{})};
  const box=await seal(v.key,data,id);if(unlocked!==v)throw Error('Session changed');await put({id,owner,box});
 }
-export async function listDrafts(owner){const v=unlocked;if(!v||v.owner!==owner)return [];const rows=(await all()).filter(r=>r.owner===owner&&r.id.startsWith('draft:'));const result=[];for(const row of rows){result.push({...await unseal(v.key,row.box,row.id),id:row.id});}if(unlocked!==v)throw Error('Session changed');return result;}
+export async function listDrafts(owner){const v=unlocked;if(!v||v.owner!==owner)return [];const rows=(await all()).filter(r=>r.owner===owner&&r.id.startsWith('draft:'));const result=[];for(const row of rows){result.push({...await unseal(v.key,row.box,row.id),id:row.id});}if(unlocked!==v)throw Error('Session changed');return result.sort((a,b)=>(Date.parse(a.createdAt)||0)-(Date.parse(b.createdAt)||0)||String(a.id).localeCompare(String(b.id)));}
 export async function markDraftError(owner,id,error,conflicts=[]){const v=unlocked;if(!v||v.owner!==owner)return;const row=await get(id);if(!row||row.owner!==owner)return;const data=await unseal(v.key,row.box,id);const box=await seal(v.key,{...data,error:String(error).slice(0,100),conflicts:conflicts.map(k=>String(k).slice(0,100)).slice(0,100)},id);if(unlocked===v)await put({...row,box});}
 export async function deleteDraft(owner,id){if(!vaultUnlocked(owner)||!id.startsWith('draft:'+owner+':'))throw Error('forbidden');await drop(id);}
