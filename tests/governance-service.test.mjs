@@ -91,10 +91,10 @@ test('finance requisition enforces requester, reviewer, approver and two bank si
  const reviewed=x.call('f','finance.review',{id:record().id,version:record().version,receiptRef:'INV-2026-11',reviewNote:'Invoice and budget reference checked.'});
  assert.throws(()=>x.call('f','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
  assert.throws(()=>x.call('w','finance.approve',{id:record().id,version:record().version}),/financeApproverRequired/);
+ assert.throws(()=>x.call('d','finance.approve',{id:record().id,version:record().version,approvalRef:'DIR-APP-01'}),/bankSignatoriesNotConfigured/);
+ x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-RES-2026-01'});
  const approved=x.call('d','finance.approve',{id:record().id,version:record().version,approvalRef:'DIR-APP-01'});
  assert.equal(record().status,'approved');
- assert.throws(()=>x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/bankSignatoriesNotConfigured/);
- x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-RES-2026-01'});
  const first=x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'});
  assert.equal(first.status,'approved');
  assert.throws(()=>x.call('h','finance.sign',{id:record().id,version:record().version,paymentRef:'BANK-001',paidOn:'2026-11-25'}),/duplicatePaymentSignature/);
@@ -121,6 +121,7 @@ test('capital procurement above 50,000 ETB requires a separate finance co-approv
  x.call('f','finance.review',{id:row().id,version:row().version,receiptRef:'INV-CAP-01'});
  assert.throws(()=>x.call('d','finance.approve',{id:row().id,version:row().version,approvalRef:'DIR-01'}),/financeCoApprovalRequired/);
  x.call('f2','finance.coApprove',{id:row().id,version:row().version,reference:'AF-CO-01'});
+ x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-CAP-01'});
  x.call('d','finance.approve',{id:row().id,version:row().version,approvalRef:'DIR-02'});
  assert.equal(row().status,'approved');
 });
@@ -138,6 +139,7 @@ test('center senior leader may approve only small budgeted expense for own cente
  const row=x.call('d','finance.list').records.find(z=>z.reference===r.reference);
  x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'CENTER-INV-01'});
  const verified=x.call('d','finance.list').records.find(z=>z.id===row.id);
+ x.call('d','finance.setSignatories',{signatories:[{id:'h',group:'A'},{id:'m',group:'B'}],boardResolutionReference:'BOARD-CENTER-01'});
  x.call('s','finance.approve',{id:row.id,version:verified.version,approvalRef:'CENTER-LEAD-APPROVAL'});
  assert.equal(x.call('d','finance.list').records.find(z=>z.id===row.id).status,'approved');
 });
