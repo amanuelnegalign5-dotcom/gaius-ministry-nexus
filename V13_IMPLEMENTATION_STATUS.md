@@ -27,7 +27,8 @@ Based on GAI-POL-01 / GAI-SOP-006 and GAI-FRM-SAF-001:
 
 ### Finance requisition and payment-control workflow
 Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisition form:
-- Active users can submit ETB requisitions with vendor, purpose, center (where available), budget reference, and restricted/unrestricted fund designation.
+- Directors can create annual budget lines and record Board approval against a resolution reference. Budgeted requisitions must select an approved line; the service checks center, category, fund type/code and remaining budget before accepting the request. Pending non-rejected requests reserve budget capacity.
+- Active users can submit ETB requisitions with vendor, purpose, center (where available), approved budget line (when budgeted), and restricted/unrestricted fund designation.
 - `admin_finance` (or a Director) records finance review and an invoice/receipt reference; requester cannot review their own request.
 - Directors approve supported requisitions; approver cannot be requester or reviewer.
 - Center Senior Leaders may approve only budgeted requisitions up to ETB 20,000 for their own center, and cannot approve their own request.
@@ -51,7 +52,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 
 ### Finance
 - This is a requisition/control workflow, **not a full accounting system or general ledger**. It does not post double-entry transactions, maintain a chart of accounts, verify a budget line against an approved annual budget, reconcile restricted-fund balances, or produce statutory financial statements.
-- Budget and restricted-fund references are captured for review; they are not independently reconciled against donor agreements or bank accounts.
+- Budget line approvals are recorded against a Board resolution reference; the application does not ingest or independently verify Board minutes. Restricted-fund codes are matched to budget lines but are not reconciled against donor agreements or bank accounts.
 - Invoice/receipt references are recorded, but file evidence upload is not part of this slice.
 - The ETB 10,000 petty-cash float ceiling, petty-cash replenishment, cash counts, advances and settlement process are not yet implemented; only the ETB 2,000 single-item limit is enforced here.
 - The current role model does not represent every Deputy Director, Finance Manager, Finance Committee and Board approval tier. Amounts beyond supported authority are blocked for offline Board approval; supported lower tiers may use a higher Director approval than the minimum authority in the DOA.
@@ -70,7 +71,7 @@ Based on GAI-POL-02 / GAI-SOP-007, GAI-DOA-001 and the GAI-FRM-FIN-001 requisiti
 
 ## Still outstanding in the broader v13 plan
 
-- Full chart of accounts, double-entry ledger, approved annual budgets, expense-to-budget validation, restricted fund reconciliation, petty-cash float and advance settlement.
+- Full chart of accounts, double-entry ledger, budget-to-actual reporting and variance analysis, restricted-fund reconciliation, petty-cash float and advance settlement.
 - Monthly bank reconciliation, quarterly budget execution review and external audit workflow.
 - Donor/grant management and Donor Bill of Rights reporting.
 - Board agenda, minutes, resolutions and compliance register.
