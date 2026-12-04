@@ -160,7 +160,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='finance.list'){
   const config=db.one('finance_config','bank-signatories'),my=config?.signatories?.find(x=>x.id===u.id);
-  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&r.status==='approved');
+  const records=db.all('finance_records').filter(r=>director(u)||u.role==='admin_finance'||r.requesterId===u.id||my&&['approved','paid'].includes(r.status));
   return {records:records.map(r=>({...r,signatures:r.signatures||[]})),bankSignatories:director(u)?(config?.signatories||[]):undefined,boardResolutionReference:director(u)?config?.boardResolutionReference:undefined,mySignatoryGroup:my?.group||''};
  }
  if(action==='finance.submit'){
@@ -180,6 +180,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='finance.review'){
   const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(r.version===p.version,'conflict',409);
   check(u.role==='admin_finance'||director(u),'financeReviewerRequired',403);
   check(r.status==='requested'&&r.requesterId!==u.id,'financeReviewConflict',403);
   const receiptRef=str(p.receiptRef,160);check(receiptRef.length>=3,'receiptReferenceRequired',400);
@@ -188,6 +189,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  }
  if(action==='finance.coApprove'){
   const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(r.version===p.version,'conflict',409);
   check(u.role==='admin_finance'&&r.category==='capital'&&r.amount>50000&&r.amount<=250000,'financeCoApprovalRequired',403);
   check(r.status==='verified'&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
   const next={...r,status:'co_approved',coApproverId:u.id,coApprovalReference:str(p.reference,120),updatedAt:new Date(now).toISOString(),version:r.version+1};
@@ -195,7 +197,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
  if(action==='finance.approve'){
-  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(director(u),'financeApproverRequired',403);
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(r.version===p.version,'conflict',409);check(director(u),'financeApproverRequired',403);
   check(r.status==='verified'||r.status==='co_approved','financeNotVerified',400);
   check(u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
   if(r.category==='capital'&&r.amount>250000)fail('boardApprovalRequired',403);
@@ -206,14 +209,16 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
  if(action==='finance.reject'){
-  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(director(u),'financeApproverRequired',403);
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(r.version===p.version,'conflict',409);check(director(u),'financeApproverRequired',403);
   check(!['paid','rejected'].includes(r.status)&&u.id!==r.requesterId&&u.id!==r.reviewerId,'financeRoleConflict',403);
   const reason=str(p.reason,1000);check(reason.length>=8,'rejectionReasonRequired',400);
   const next={...r,status:'rejected',approverId:u.id,rejectionReason:reason,updatedAt:new Date(now).toISOString(),version:r.version+1};
   db.put('finance_records',next);audit(action,r.id);return {id:r.id,version:next.version};
  }
  if(action==='finance.sign'){
-  const r=db.one('finance_records',str(p.id));check(r,'missing',404);check(r.status==='approved','financeNotApproved',400);
+  const r=db.one('finance_records',str(p.id));check(r,'missing',404);
+  check(r.version===p.version,'conflict',409);check(r.status==='approved','financeNotApproved',400);
   const config=db.one('finance_config','bank-signatories');check(config?.signatories?.length>=2,'bankSignatoriesNotConfigured',400);
   const signer=config.signatories.find(x=>x.id===u.id);check(!!signer,'notAuthorizedSignatory',403);
   check(![r.requesterId,r.reviewerId,r.coApproverId,r.approverId].includes(u.id),'financeRoleConflict',403);
