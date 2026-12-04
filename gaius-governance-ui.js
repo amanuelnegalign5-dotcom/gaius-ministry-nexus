@@ -9,7 +9,7 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
  window.addEventListener('gaius:nexus-governance-open',open);window.addEventListener('gaius:nexus-governance-close',close);
  let snapshot=null,me=null,tab='center',seq=0,busy=false;
  const title=(am,en)=>tr(am,en);
- const kinds={center:['ማዕከላት','Centers'],readiness:['የማዕከላት ዝግጁነት','Center readiness'],safeguarding:['የጥበቃ ሪፖርት','Safeguarding'],child:['የጋይዮስ ልጆች','Gaius Lijoch'],project:['ፕሮጀክቶች','Projects'],committee:['ኮሚቴዎች','Committees'],mentee:['Mentorship','Mentorship'],progress:['የዕቅድ ክትትል','Plan progress'],meeting:['ጉብኝትና ስብሰባ','Visits & meetings'],attendance:['የማዕከል መገኘት','Center attendance'],grants:['ፈቃድና ውክልና','Permissions & delegation'],charters:['የክፍሎች ኃላፊነት','Department charters']};
+ const kinds={center:['ማዕከላት','Centers'],readiness:['የማዕከላት ዝግጁነት','Center readiness'],finance:['ፋይናንስ እና ወጪ ጥያቄ','Finance & expenses'],safeguarding:['የጥበቃ ሪፖርት','Safeguarding'],child:['የጋይዮስ ልጆች','Gaius Lijoch'],project:['ፕሮጀክቶች','Projects'],committee:['ኮሚቴዎች','Committees'],mentee:['Mentorship','Mentorship'],progress:['የዕቅድ ክትትል','Plan progress'],meeting:['ጉብኝትና ስብሰባ','Visits & meetings'],attendance:['የማዕከል መገኘት','Center attendance'],grants:['ፈቃድና ውክልና','Permissions & delegation'],charters:['የክፍሎች ኃላፊነት','Department charters']};
  const choices=(items)=>items.map(i=>typeof i==='string'?[i,i]:i);
  const statuses=['planned','active','completed','paused','archived','draft','submitted','approved'];
  const centerRows=()=>snapshot.records.filter(r=>r.kind==='center'&&r.status!=='archived');
@@ -56,6 +56,63 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
  recipient.onchange=()=>{optionsForRecipient();lockScope();};optionsForRecipient();lockScope();
  form.append(el('button',tr('ፈቃድ / ውክልና ስጥ','Grant permission / delegation'),{type:'submit',class:'btn'}));form.onsubmit=e=>{e.preventDefault();const f=new FormData(form),p=Object.fromEntries(f);p.modules=f.getAll('modules');p.actions=f.getAll('actions');for(const n of ['startsAt','endsAt'])p[n]=p[n]?p[n]+':00Z':null;void write('governance.grant',p);};return form;}
  function photoControls(r){const wrap=el('div');if(r.hasPhoto)wrap.append(btn(tr('ፎቶ አሳይ','Show photo'),async()=>{const mark=seq;try{const result=await store.command('governance.photo',{id:r.id});if(mark!==seq)return;const img=el('img',null,{alt:r.name,style:'max-width:160px;max-height:160px;display:block;'});img.src=result.data;wrap.append(img);}catch(e){msg(e.message);}}));if(r.actions?.setPhoto){const f=el('input',null,{type:'file',accept:'image/jpeg,image/png,image/webp'}),consent=el('input',null,{type:'checkbox'}),age=el('input',null,{type:'checkbox'});const label=el('label','Photo consent '),ageLabel=el('label','Age-appropriate/guardian consent confirmed ');label.prepend(consent);ageLabel.prepend(age);wrap.append(f,label,ageLabel,btn('Save private photo',()=>{if(!f.files[0]||!consent.checked||!age.checked){msg('Consent and photo required');return;}if(f.files[0].size>300000){msg('Photo must be under 300 KB');return;}const reader=new FileReader(),mark=seq;reader.onload=()=>{if(mark===seq)void write('governance.setPhoto',{id:r.id,data:reader.result,consent:true,ageConsentConfirmed:true});};reader.readAsDataURL(f.files[0]);}));if(r.hasPhoto)wrap.append(btn('Remove photo',()=>{if(confirm('Remove photo?'))void write('governance.setPhoto',{id:r.id,remove:true});}));}return wrap;}
+ async function financePanel(){
+  const mark=seq,panel=el('section',null,{style:'display:grid;gap:12px;'});
+  panel.append(el('p',tr('የፋይናንስ መዝገብ ETB በመጠቀም ይሠራል። የወጪ ጥያቄ፣ የFinance ማረጋገጫ፣ የዳይሬክተር ማጽደቅና የሁለት የባንክ ፈራሚዎች ማረጋገጫ ተለያይተዋል። ይህ ሞጁል ባንክ ክፍያ አያስፈጽምም፤ ከውጭ የተፈጸመውን ክፍያ ማስረጃ ይመዘግባል።','Finance records are in ETB. Request, finance review, director approval and dual bank-signatory attestation are separated. This module does not execute bank transfers; it records evidence of an externally completed payment.')));
+  const form=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:12px;'});
+  form.append(el('h4',tr('አዲስ የወጪ ጥያቄ','New expense requisition')));
+  field(form,'centerId',tr('ማዕከል (ካለ)','Center (optional)'),[['','—'],...listChoices(centerRows())],'');
+  field(form,'department',tr('ክፍል','Department'),'text',me.department||'');
+  field(form,'description',tr('የወጪ ዓላማና መግለጫ','Purpose and description'),'textarea','',true);
+  field(form,'vendor',tr('አቅራቢ / ተቀባይ','Vendor / payee'),'text','',true);
+  field(form,'amount',tr('መጠን (ETB)','Amount (ETB)'),'number','',true);
+  field(form,'category',tr('የወጪ ምድብ','Expense type'),[['operational','Operational'],['capital','Capital expenditure'],['petty_cash','Petty cash (single item ≤ ETB 2,000)']],'operational',true);
+  field(form,'budgeted',tr('በተፈቀደ በጀት ውስጥ ነው?','Covered by approved budget?'),[['true','Yes'],['false','No']],'true',true);
+  field(form,'budgetReference',tr('የበጀት መለያ / ማጣቀሻ','Budget line / reference'),'text','');
+  field(form,'fundType',tr('የፈንድ ዓይነት','Fund type'),[['unrestricted','Unrestricted'],['restricted','Restricted']],'unrestricted',true);
+  field(form,'fundCode',tr('የተገደበ ፈንድ ኮድ (ካለ)','Restricted fund code (if applicable)'),'text','');
+  form.append(el('button',tr('ጥያቄ አስገባ','Submit requisition'),{type:'submit',class:'btn'}));
+  form.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(form));p.amount=Number(p.amount);p.budgeted=p.budgeted==='true';try{const result=await store.command('finance.submit',p);if(mark!==seq)return;form.reset();msg(tr('ጥያቄው ተቀብሏል። ማጣቀሻ፦ ','Requisition submitted. Reference: ')+result.reference);await loadFinance();}catch(err){msg(err.message);}};
+  panel.append(form);
+  const list=el('section');panel.append(list);dialog.append(panel);
+  async function loadFinance(){try{
+   const data=await store.command('finance.list',{});if(mark!==seq||!dialog.isConnected)return;
+   list.replaceChildren(el('h4',tr('የፋይናንስ መዝገቦች','Finance records')));
+   if(snapshot.capabilities.director){
+    const sf=el('form',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:10px;'});
+    sf.append(el('h4',tr('የባንክ ፈራሚዎችን ማስተካከል','Configure bank signatories')));
+    const users=[['','—'],...(data.activeUsers||[]).map(x=>[x.id,x.name+' · '+x.role])];
+    field(sf,'signatoryA','Signatory 1',users,data.bankSignatories?.[0]?.id||'',true);
+    field(sf,'groupA','Signatory 1 group',[['A','Group A'],['B','Group B']],data.bankSignatories?.[0]?.group||'A',true);
+    field(sf,'signatoryB','Signatory 2',users,data.bankSignatories?.[1]?.id||'',true);
+    field(sf,'groupB','Signatory 2 group',[['A','Group A'],['B','Group B']],data.bankSignatories?.[1]?.group||'B',true);
+    field(sf,'boardResolutionReference','Board resolution reference','text',data.boardResolutionReference||'',true);
+    sf.append(el('button',tr('ፈራሚዎችን አስቀምጥ','Save signatories'),{type:'submit',class:'btn'}));
+    sf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(sf));try{await store.command('finance.setSignatories',{signatories:[{id:p.signatoryA,group:p.groupA},{id:p.signatoryB,group:p.groupB}],boardResolutionReference:p.boardResolutionReference});msg(tr('የፈራሚ መዝገቡ ተዘምኗል።','Bank signatories updated.'));await loadFinance();}catch(err){msg(err.message);}};
+    list.append(sf);
+   }
+   if(!data.records.length){list.append(el('p',tr('ለእርስዎ የሚታይ የፋይናንስ መዝገብ የለም።','No finance records visible to your account yet.')));return;}
+   for(const r of data.records){
+    const box=el('article',null,{style:'border:1px solid #bbc8c2;border-radius:12px;padding:12px;margin:10px 0;'});
+    box.append(el('h4',r.reference+' · '+r.status),el('p',r.amount+' ETB · '+r.category+' · '+(r.budgeted?'Budgeted':'Unbudgeted')+' · '+r.fundType),el('p',r.description),el('p',tr('አቅራቢ፦ ','Vendor: ')+r.vendor+' · '+tr('ጠያቂ፦ ','Requester: ')+r.requesterName),el('p',tr('Finance ገምጋሚ፦ ','Finance reviewer: ')+(r.reviewerName||'—')+' · '+tr('አጽዳቂ፦ ','Approver: ')+(r.approverName||'—')));
+    if(r.status==='requested'&&(me.role==='admin_finance'||snapshot.capabilities.director)&&r.requesterId!==me.id){
+     const rf=el('form',null,{style:'display:grid;gap:8px;'});field(rf,'receiptRef','Invoice / receipt reference','text','',true);field(rf,'reviewNote','Review notes','textarea','');rf.append(el('button','Verify documents',{type:'submit',class:'btn'}));rf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(rf));p.id=r.id;p.version=r.version;try{await store.command('finance.review',p);await loadFinance();}catch(err){msg(err.message);}};box.append(rf);
+    }
+    if(r.category==='capital'&&r.amount>50000&&r.amount<=250000&&r.status==='verified'&&me.role==='admin_finance'&&r.requesterId!==me.id&&r.reviewerId!==me.id){
+     const cf=el('form',null,{style:'display:grid;gap:8px;'});field(cf,'reference','Admin & Finance co-approval reference','text','',true);cf.append(el('button','Record finance co-approval',{type:'submit',class:'btn'}));cf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(cf));p.id=r.id;p.version=r.version;try{await store.command('finance.coApprove',p);await loadFinance();}catch(err){msg(err.message);}};box.append(cf);
+    }
+    if((r.status==='verified'||r.status==='co_approved')&&snapshot.capabilities.director&&r.requesterId!==me.id&&r.reviewerId!==me.id){
+     const af=el('form',null,{style:'display:grid;gap:8px;'});field(af,'approvalRef','Director approval reference','text','');af.append(el('button',tr('አጽድቅ','Approve'),{type:'submit',class:'btn'}));af.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(af));p.id=r.id;p.version=r.version;try{await store.command('finance.approve',p);await loadFinance();}catch(err){msg(err.message);}};const reject=el('form',null,{style:'display:grid;gap:8px;'});field(reject,'reason','Rejection reason','textarea','',true);reject.append(el('button',tr('ውድቅ አድርግ','Reject'),{type:'submit',class:'btn ghost'}));reject.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(reject));p.id=r.id;p.version=r.version;try{await store.command('finance.reject',p);await loadFinance();}catch(err){msg(err.message);}};box.append(af,reject);
+    }
+    if(r.status==='approved'&&data.mySignatoryGroup){
+     const pf=el('form',null,{style:'display:grid;gap:8px;'});field(pf,'paymentRef','Bank transaction reference','text','',true);field(pf,'paidOn','Payment date','date',new Date().toISOString().slice(0,10),true);pf.append(el('button',tr('የክፍያ ፊርማ አስገባ','Record bank signature'),{type:'submit',class:'btn'}));pf.onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(pf));p.id=r.id;p.version=r.version;try{await store.command('finance.sign',p);await loadFinance();}catch(err){msg(err.message);}};box.append(pf);
+    }
+    for(const sig of r.signatures||[])box.append(el('p',tr('ፈራሚ፦ ','Signatory: ')+sig.signerName+' · Group '+sig.group+' · '+sig.paymentRef+' · '+sig.paidOn));
+    list.append(box);
+   }
+  }catch(err){if(mark===seq&&dialog.isConnected)list.append(el('p',err.message));}}
+  await loadFinance();
+ }
  async function safeguardingPanel(){
   const mark=seq, panel=el('section',null,{style:'display:grid;gap:12px;'});
   const intro=el('p',tr('ይህ የጥበቃ ሪፖርት ሚስጥራዊ (Tier 4) ነው። አስቸኳይ አደጋ ካለ መጀመሪያ የተጎጂውን ደኅንነት ያስጠብቁ፣ አስፈላጊ ከሆነ የሕክምና እርዳታ ያመቻቹ። ይህ የመስመር ላይ ቅጽ አስቸኳይ እርዳታን አይተካም። የተጎጂውን ሙሉ ስም ወይም ከሚያስፈልገው በላይ የግል መረጃ አያስገቡ።','Tier 4 confidential report. If anyone is in immediate danger, first secure their safety and arrange urgent medical help if needed. This online form does not replace emergency action. Do not enter full names or unnecessary identifying details.'));
@@ -84,8 +141,9 @@ function mountGovernance(store, HQ_CHARTERS, CENTER_CHARTERS){
   }catch(err){if(mark===seq&&dialog.isConnected)list.append(el('p',err.message));}}
   await loadCases();
  }
- function render(){dialog.replaceChildren();const c=snapshot.capabilities;const top=el('div',null,{style:'display:flex;gap:12px;align-items:center;flex-wrap:wrap;'});top.append(el('h2','GAIUS Nexus · '+tr('አስተዳደር','Governance')),btn(tr('አድስ','Refresh'),open));dialog.append(top,el('p',null,{'data-message':'',role:'status'}));const nav=el('nav',null,{style:'display:flex;flex-wrap:wrap;gap:6px;'}),allowedTabs=[];for(const [k,[am,en]] of Object.entries(kinds)){if(k==='grants'&&!c.director)continue;if(k!=='safeguarding'&&k!=='grants'&&k!=='charters'&&!(c.visibleKinds||(c.director?Object.keys(kinds):c.centerRole?['center','child','mentee','progress','attendance']:[])).includes(k))continue;allowedTabs.push(k);nav.append(btn(tr(am,en),()=>{tab=k;render();}));}if(!allowedTabs.includes(tab))tab=allowedTabs[0]||'charters';dialog.dataset.helpTab=tab;dialog.append(nav,el('h3',tr(...kinds[tab])));if(c.centerRole&&!c.centerId&&tab!=='safeguarding'){dialog.append(el('p',tr('የማዕከል ምደባ ከመዝገቡ ጋር አልተገናኘም። ዳይሬክተሩ የመለያዎን ማዕከል እና የማዕከላትን መዝገብ እንዲያረጋግጥ ይጠይቁ።','Your account is not linked to a registered center. Ask your director to verify the center assignment and center registry.')));if(tab!=='charters')return;}
+ function render(){dialog.replaceChildren();const c=snapshot.capabilities;const top=el('div',null,{style:'display:flex;gap:12px;align-items:center;flex-wrap:wrap;'});top.append(el('h2','GAIUS Nexus · '+tr('አስተዳደር','Governance')),btn(tr('አድስ','Refresh'),open));dialog.append(top,el('p',null,{'data-message':'',role:'status'}));const nav=el('nav',null,{style:'display:flex;flex-wrap:wrap;gap:6px;'}),allowedTabs=[];for(const [k,[am,en]] of Object.entries(kinds)){if(k==='grants'&&!c.director)continue;if(k!=='safeguarding'&&k!=='finance'&&k!=='grants'&&k!=='charters'&&!(c.visibleKinds||(c.director?Object.keys(kinds):c.centerRole?['center','child','mentee','progress','attendance']:[])).includes(k))continue;allowedTabs.push(k);nav.append(btn(tr(am,en),()=>{tab=k;render();}));}if(!allowedTabs.includes(tab))tab=allowedTabs[0]||'charters';dialog.dataset.helpTab=tab;dialog.append(nav,el('h3',tr(...kinds[tab])));if(c.centerRole&&!c.centerId&&tab!=='safeguarding'&&tab!=='finance'){dialog.append(el('p',tr('የማዕከል ምደባ ከመዝገቡ ጋር አልተገናኘም። ዳይሬክተሩ የመለያዎን ማዕከል እና የማዕከላትን መዝገብ እንዲያረጋግጥ ይጠይቁ።','Your account is not linked to a registered center. Ask your director to verify the center assignment and center registry.')));if(tab!=='charters')return;}
  if(tab==='grants'){dialog.append(grantForm());for(const g of snapshot.grants){const line=el('p',(g.displayType||g.type)+' · '+(snapshot.eligibleHQ.find(x=>x.id===g.recipientId)?.name||g.recipientId)+' · '+g.scope+' · '+g.effectiveStatus+' · '+(g.endsAt||'No expiry'));if(g.status==='active')line.append(btn('Revoke',()=>void write('governance.revoke',{id:g.id})));dialog.append(line);}return;}
+ if(tab==='finance'){void financePanel();return;}
  if(tab==='safeguarding'){void safeguardingPanel();return;}
  if(tab==='charters'){const ch=[...HQ_CHARTERS,...CENTER_CHARTERS];for(const a of ch.filter(x=>c.director||x.en===me.department||x.am===me.department||x.id===me.department)){dialog.append(el('h4',tr(a.am,a.en)),el('p',a.purpose),el('p',a.deliverables.join(' · ')));}return;}
  const rows=snapshot.records.filter(r=>r.kind===tab);const module=({center:'center_registry',readiness:'center_registry',child:'member_registry',project:'community_projects',committee:'document_committee',mentee:'mentorship',progress:'department_plan_tracking',meeting:'director_visits',attendance:'center_attendance'})[tab];const grants=snapshot.grants.filter(g=>g.effectiveStatus==='active'&&g.modules.includes(module));const mayAdd=!!c.createTargets?.[tab]?.length;
