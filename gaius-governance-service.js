@@ -135,9 +135,9 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
    if(isDirector){check(['triaged','support_active','investigation','action_referral','closed'].includes(status),'caseStatusInvalid',400);}
    else if(isFocal){check(status==='support_active'&&['triaged','support_active'].includes(r.status),'caseStatusInvalid',403);}
    else if(isInvestigator){check(status==='investigation'&&['support_active','investigation'].includes(r.status),'caseStatusInvalid',403);}
-   if(status==='triaged')check(next.severity!=='unassessed'&&!!next.assignedFocalId,'triageIncomplete',400);
-   if(status==='support_active')check(!!next.assignedFocalId,'safeguardingFocalRequired',400);
-   if(status==='investigation')check(!!next.assignedInvestigatorId&&next.assignedInvestigatorId!==next.assignedFocalId,'independentInvestigatorRequired',400);
+   if(status==='triaged'){check(r.status==='reported'||r.status==='triaged','caseStageOrderInvalid',400);check(next.severity!=='unassessed'&&!!next.assignedFocalId,'triageIncomplete',400);}
+   if(status==='support_active'){check(r.status==='triaged'||r.status==='support_active','triageStageRequired',400);check(!!next.assignedFocalId,'safeguardingFocalRequired',400);}
+   if(status==='investigation'){check(r.status==='support_active'||r.status==='investigation','supportStageRequired',400);check(!!next.assignedInvestigatorId&&next.assignedInvestigatorId!==next.assignedFocalId,'independentInvestigatorRequired',400);}
    if(status==='action_referral')check(r.status==='investigation'||r.status==='action_referral','investigationStageRequired',400);
    if(status==='closed')check(r.status==='action_referral'&&note.length>=10,'closureSummaryRequired',400);
    next.status=status;if(status==='closed')next.closureSummary=note;
