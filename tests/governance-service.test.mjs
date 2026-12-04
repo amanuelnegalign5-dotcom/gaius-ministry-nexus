@@ -13,6 +13,12 @@ function setup(){
  const gh=save('i','center',{name:'Ghana',region:'international',country:'GH',status:'active'}).id;
  return {db,call,save,east,west,gh,setNow:t=>{now=Date.parse(t)}};
 }
+function createApprovedBudget(x,options={}){
+ const r=x.call('d','finance.budget.create',{name:'Approved operating budget',year:'2027',category:'operational',amount:100000,centerId:'',department:'',fundType:'unrestricted',fundCode:'',purpose:'Approved institutional spending plan',...options});
+ const b=x.db.one('finance_budgets',r.id);
+ x.call('d','finance.budget.approve',{id:r.id,version:b.version,boardResolutionReference:'BOARD-BUDGET-2027'});
+ return r.id;
+}
 test('directors may create new centers only in their region',()=>{const x=setup();assert.throws(()=>x.save('d','center',{name:'Brazil',region:'international',country:'BR'}),/forbidden/);assert.throws(()=>x.save('i','center',{name:'Ethiopia',region:'country',country:'ET'}),/forbidden/);assert.equal(x.call('d','governance.list').records.length,3);});
 test('new projects and committee templates preserve active and planned statuses',()=>{const x=setup();assert.equal(GOVERNANCE_CATALOG.projects.length,6);assert.equal(GOVERNANCE_CATALOG.projects.filter(p=>p.status==='planned').length,2);const id=x.save('d','project',{name:'Bateal',status:'active',purpose:'Equip women'}).id;assert.equal(x.db.one('governance_records',id).name,'Bateal');assert.throws(()=>x.save('h','committee',{name:'Committee',region:'country'}),/forbidden/);});
 test('senior can register lijoch; no cross-center access; mentor sees assigned lij only',()=>{const x=setup();const id=x.save('s','child',{centerId:x.east,name:'Synthetic youth',status:'active',level:1,mentorId:'m'}).id;assert.throws(()=>x.save('s','child',{centerId:x.west,name:'Unauthorized'}),/forbidden/);assert.equal(x.call('m','governance.list').records.some(r=>r.id===id),true);assert.equal(x.call('w','governance.list').records.some(r=>r.id===id),false);assert.equal(x.call('p','governance.list').records.some(r=>r.id===id),false);assert.equal(x.call('h','governance.list').records.some(r=>r.id===id),false);});
@@ -75,7 +81,8 @@ test('safeguarding submission validates minimum report fields and prevents same 
 
 test('finance requisition enforces requester, reviewer, approver and two bank signatories',()=>{
  const x=setup();
- const r=x.call('s','finance.submit',{centerId:x.east,description:'Purchase teaching materials for weekly discipleship.',vendor:'Local supplier',amount:15000,category:'operational',budgeted:true,budgetReference:'FY27-EDU-04',fundType:'unrestricted'});
+ const budgetId=createApprovedBudget(x,{centerId:x.east,amount:50000});
+ const r=x.call('s','finance.submit',{centerId:x.east,budgetId,description:'Purchase teaching materials for weekly discipleship.',vendor:'Local supplier',amount:15000,category:'operational',budgeted:true,budgetReference:'FY27-EDU-04',fundType:'unrestricted'});
  assert.match(r.reference,/^FIN-/);
  const record=()=>x.call('d','finance.list').records.find(z=>z.reference===r.reference);
  assert.equal(record().status,'requested');
@@ -100,14 +107,16 @@ test('finance policy caps, petty cash limit and restricted fund coding are enfor
  const x=setup();
  assert.throws(()=>x.call('s','finance.submit',{description:'Petty cash purchase for office supplies',vendor:'Vendor',amount:2001,category:'petty_cash',budgeted:false,fundType:'unrestricted'}),/pettyCashSingleExpenseLimit/);
  assert.throws(()=>x.call('s','finance.submit',{description:'Restricted program materials purchase',vendor:'Vendor',amount:1000,category:'petty_cash',budgeted:false,fundType:'restricted'}),/restrictedFundCodeRequired/);
- const r=x.call('s','finance.submit',{description:'Large planned equipment procurement',vendor:'Supplier',amount:600000,category:'operational',budgeted:true,budgetReference:'FY27-CAP-01',fundType:'unrestricted'});
+ const budgetId=createApprovedBudget(x,{amount:700000});
+ const r=x.call('s','finance.submit',{budgetId,description:'Large planned equipment procurement',vendor:'Supplier',amount:600000,category:'operational',budgeted:true,budgetReference:'FY27-CAP-01',fundType:'unrestricted'});
  const row=x.call('d','finance.list').records.find(z=>z.reference===r.reference);
  x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'INV-600K'});
  assert.throws(()=>x.call('d','finance.approve',{id:row.id,version:x.call('d','finance.list').records.find(z=>z.id===row.id).version,approvalRef:'DIRECTOR'}),/boardApprovalRequired/);
 });
 test('capital procurement above 50,000 ETB requires a separate finance co-approval',()=>{
  const x=setup();
- const r=x.call('s','finance.submit',{description:'Capital purchase for center equipment',vendor:'Equipment supplier',amount:60000,category:'capital',budgeted:true,budgetReference:'FY27-CAP-02',fundType:'unrestricted'});
+ const budgetId=createApprovedBudget(x,{amount:80000,category:'capital'});
+ const r=x.call('s','finance.submit',{budgetId,description:'Capital purchase for center equipment',vendor:'Equipment supplier',amount:60000,category:'capital',budgeted:true,budgetReference:'FY27-CAP-02',fundType:'unrestricted'});
  const row=()=>x.call('d','finance.list').records.find(z=>z.reference===r.reference);
  x.call('f','finance.review',{id:row().id,version:row().version,receiptRef:'INV-CAP-01'});
  assert.throws(()=>x.call('d','finance.approve',{id:row().id,version:row().version,approvalRef:'DIR-01'}),/financeCoApprovalRequired/);
@@ -124,10 +133,23 @@ test('finance signatory set must be board-referenced and include Group A',()=>{
 
 test('center senior leader may approve only small budgeted expense for own center',()=>{
  const x=setup();
- const r=x.call('m','finance.submit',{centerId:x.east,description:'Approved weekly center program supplies',vendor:'Center vendor',amount:20000,category:'operational',budgeted:true,budgetReference:'CENTER-FY27-01',fundType:'unrestricted'});
+ const budgetId=createApprovedBudget(x,{centerId:x.east,amount:30000});
+ const r=x.call('m','finance.submit',{centerId:x.east,budgetId,description:'Approved weekly center program supplies',vendor:'Center vendor',amount:20000,category:'operational',budgeted:true,budgetReference:'CENTER-FY27-01',fundType:'unrestricted'});
  const row=x.call('d','finance.list').records.find(z=>z.reference===r.reference);
  x.call('f','finance.review',{id:row.id,version:row.version,receiptRef:'CENTER-INV-01'});
  const verified=x.call('d','finance.list').records.find(z=>z.id===row.id);
  x.call('s','finance.approve',{id:row.id,version:verified.version,approvalRef:'CENTER-LEAD-APPROVAL'});
  assert.equal(x.call('d','finance.list').records.find(z=>z.id===row.id).status,'approved');
+});
+
+test('budgeted requisitions require approved matching budgets and cannot exceed remaining line',()=>{
+ const x=setup();
+ assert.throws(()=>x.call('s','finance.budget.create',{name:'Unapproved line',year:'2027',category:'operational',amount:10000}),/financeAuthorityRequired/);
+ const budgetId=createApprovedBudget(x,{centerId:x.east,amount:100000});
+ const p={centerId:x.east,budgetId,description:'First program material order',vendor:'Vendor A',amount:60000,category:'operational',budgeted:true,fundType:'unrestricted'};
+ x.call('s','finance.submit',p);
+ assert.throws(()=>x.call('m','finance.submit',{...p,description:'Second program material order',vendor:'Vendor B'}),/budgetExceeded/);
+ assert.throws(()=>x.call('m','finance.submit',{...p,centerId:x.west,description:'Cross center spending',vendor:'Vendor C'}),/budgetCenterMismatch/);
+ const b=x.call('d','finance.list').budgets.find(z=>z.id===budgetId);
+ assert.equal(b.usedAmount,60000);
 });
