@@ -21,7 +21,7 @@ const state=(db,token)=>handle(db,'state',{}, {token});
 const isForbidden=e=>e.message==='forbidden';
 const hqRoles=[
  'admin_finance','followup_leader','service_leader','counseling_leader',
- 'support_leader','establishment_leader','media_leader','research_leader','monday_leader'
+ 'support_leader','establishment_leader','media_leader','research_leader','monday_leader','event_leader'
 ];
 async function fixture(){
  const db=new DB(); await register(db,'country_director','Director');
@@ -40,11 +40,11 @@ async function fixture(){
  return {db,tokens};
 }
 test('official HQ names contain exactly nine units including Monday Staff',()=>{
- assert.equal(HQ_UNITS.length,9);
+ assert.equal(HQ_UNITS.length,10);
  assert.equal(HQ_UNITS.find(x=>x.id==='monday-staff')?.en,'Monday Staff Program');
- assert.equal(new Set(hqRoles).size,9);
+ assert.equal(new Set(hqRoles).size,10);
 });
-test('all nine assigned HQ leaders can see every HQ department report, not just their own',async()=>{
+test('all ten assigned HQ leaders can see every HQ department report, not just their own',async()=>{
  const {db,tokens}=await fixture(),ids=[];
  for(let i=0;i<hqRoles.length;i++){
   const role=hqRoles[i],department=roleDepartments[role];
@@ -52,14 +52,14 @@ test('all nine assigned HQ leaders can see every HQ department report, not just 
     status:'submitted',department,center:'',month:'2026-11',activity:'Report '+i});
   ids.push(result.id);
  }
- for(let i=0;i<9;i++){
+ for(let i=0;i<10;i++){
   const actual=(await state(db,tokens['HQ'+i])).reports;
-  assert.equal(actual.length,9,'HQ role '+hqRoles[i]+' should see nine reports');
+  assert.equal(actual.length,10,'HQ role '+hqRoles[i]+' should see ten reports');
   assert.deepEqual(new Set(actual.map(x=>x.id)),new Set(ids));
   assert.equal(seesReports((await state(db,tokens['HQ'+i])).me),true);
  }
- assert.equal((await state(db,tokens.Director)).reports.length,9);
- for(const name of ['Center','CenterArts','OrdinaryStaff','LegacyEvent','InvalidHQ']){
+ assert.equal((await state(db,tokens.Director)).reports.length,10);
+ for(const name of ['Center','CenterArts','OrdinaryStaff','InvalidHQ']){
   const r=await state(db,tokens[name]);
   assert.deepEqual(r.reports,[],'HQ reports should be denied to '+name);
   assert.equal(seesReports(r.me),false);
