@@ -120,3 +120,24 @@ test('HQ monthly v11 reports are shared across nine leaders but center reports a
  assert.equal((await state(db,tokens.OrdinaryStaff)).v11.records.some(x=>x.id===a.id),false);
  assert.equal((await state(db,tokens.Director)).v11.records.some(x=>x.id===a.id),true);
 });
+
+test('HQ department leaders can read only center monthly reports tagged to their department remit',async()=>{
+ const {db,tokens}=await fixture();
+ const centerToken=tokens.Center;
+ const submit=async(departmentType,title)=>{
+  const saved=await command(db,centerToken,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',
+   data:{title,month:'2026-11',activity:'Center activity',result:'Aggregate result',departmentType}});
+  const rec=db.one('v11_records',saved.id);
+  await command(db,centerToken,'v11.transition',{id:rec.id,version:rec._v,decision:'submit'});
+  return saved.id;
+ };
+ const follow=await submit('followup','Follow-up center report');
+ const media=await submit('media-pr','Media center report');
+ const followState=await state(db,tokens.HQ1);
+ const mediaState=await state(db,tokens.HQ6);
+ assert.equal(followState.v11.records.some(r=>r.id===follow),true);
+ assert.equal(followState.v11.records.some(r=>r.id===media),false);
+ assert.equal(mediaState.v11.records.some(r=>r.id===media),true);
+ assert.equal(mediaState.v11.records.some(r=>r.id===follow),false);
+ assert.equal((await state(db,centerToken)).v11.records.some(r=>r.scopeType==='hq'),false);
+});
