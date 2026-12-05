@@ -37,6 +37,8 @@ function canRead(u,r,db,ctx=null){
  if(db){const g=ctx||grantContext(db,u);if(g.record(r,'view')||g.record(r,'approve')||g.record(r,'edit')||r.ownerId===u.id&&g.record(r,'create'))return true;}
  // HQ plans/reports are shared only among the nine assigned HQ leaders and
  // the real Directors. A custom fullAdmin flag is NOT a reporting role.
+ // HQ department leaders may read only center monthly submissions explicitly tagged to their own remit.
+ if(r.scopeType==='center'&&r.kind==='monthly'&&hqLeader(u)&&sameUnit(r.data?.departmentType,u.department)&&sharedStatus(r))return true;
  if(r.scopeType==='hq'&&['monthly','plans6'].includes(r.kind)){
   if(isDirectorRole(u))return true;
   if(!hqLeader(u)||!isNineHQDepartment(r.scopeId))return false;
@@ -114,6 +116,8 @@ function validate(k,input){
   else if(type==='attendance'&&v){check(['present','absent','late','excused'].includes(v),'attendanceInvalid',400);out[key]=v;}
   else out[key]=v;
  }
+ if(k==='monthly'&&out.reportMode)check(['center_submission','department_performance','centers_consolidated'].includes(out.reportMode),'reportModeInvalid',400);
+ if(k==='monthly'&&out.departmentType)check(['admin-finance','followup','coordination','counseling','support','establishment','media-pr','research','monday-staff'].includes(out.departmentType),'departmentTypeInvalid',400);
  if(k==='plans6'&&out.start&&out.end)check(out.start<=out.end,'dateInvalid',400);
  return out;
 }
@@ -133,6 +137,8 @@ function save(db,u,p){
   check(canEditRecord(db,u,old,ctx),'forbidden');
  }else check(canCreate(u,kind,scopeType,scopeId,ctx),'forbidden');
  const data=validate(kind,p.data||{});
+ if(kind==='monthly'&&scopeType==='hq'&&!isDirector(u)){check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');data.departmentType=u.department;data.reportMode=data.reportMode||'department_performance';}
+ if(kind==='monthly'&&scopeType==='center'){check(!!data.departmentType,'departmentTypeRequired',400);data.reportMode='center_submission';}
  // A center department cannot label or publish reports for a different department.
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
   check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');
