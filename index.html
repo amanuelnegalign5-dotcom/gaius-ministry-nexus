@@ -158,36 +158,5 @@ new MutationObserver(addPasswordToggles).observe(document.documentElement,{child
 </script>
 <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));</script>
 
-<script>
-/* Keep password visibility labels in sync with the selected application language. */
-(()=> {
- const labels={am:{show:'አሳይ',hide:'ደብቅ'},en:{show:'Show',hide:'Hide'}};
- function language(){
-  const selected=document.getElementById('langApp')?.value || document.getElementById('langAuth')?.value || 'am';
-  return selected==='en'?'en':'am';
- }
- function sync(){
-  const lang=language(), words=labels[lang];
-  document.querySelectorAll('.passwordToggleRow').forEach(row=>{
-   const input=row.querySelector('input');
-   const button=row.querySelector('button');
-   if(!input||!button)return;
-   const showing=input.type!=='password';
-   const label=showing?words.hide:words.show;
-   if(button.textContent!==label)button.textContent=label;
-   const ariaLabel=showing?(lang==='en'?'Hide password':'ይለፍ ቃሉን ደብቅ'):(lang==='en'?'Show password':'ይለፍ ቃሉን አሳይ');
-   if(button.getAttribute('aria-label')!==ariaLabel)button.setAttribute('aria-label',ariaLabel);
-  });
- }
- document.addEventListener('change',event=>{
-  if(event.target?.id==='langAuth'||event.target?.id==='langApp')sync();
- });
- document.addEventListener('click',event=>{
-  if(event.target?.closest('.passwordToggleRow'))sync();
- });
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync);
- else sync();
- new MutationObserver(sync).observe(document.documentElement,{childList:true,subtree:true});
-})();
-</script>
+
 </body></html>
