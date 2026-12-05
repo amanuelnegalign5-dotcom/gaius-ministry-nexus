@@ -21,7 +21,7 @@ const state=(db,token)=>handle(db,'state',{}, {token});
 const isForbidden=e=>e.message==='forbidden';
 const hqRoles=[
  'admin_finance','followup_leader','service_leader','counseling_leader',
- 'support_leader','establishment_leader','media_leader','research_leader','monday_leader'
+ 'support_leader','establishment_leader','media_leader','research_leader','monday_leader','event_leader'
 ];
 async function fixture(){
  const db=new DB(); await register(db,'country_director','Director');
@@ -29,7 +29,7 @@ async function fixture(){
  await register(db,'center_leader','Center',{center:'Gerji',department:'Service Coordination'});
  await register(db,'center_department_leader','CenterArts',{center:'Gerji',department:'Arts'});
  await register(db,'hq_staff','OrdinaryStaff',{department:'Media'});
- await register(db,'event_leader','LegacyEvent');
+ await register(db,'event_leader','LegacyEvent',{center:'Gerji'});
  await register(db,'support_leader','InvalidHQ',{center:'Gerji'});
  const boss=await login(db,'Director');
  for(const u of (await state(db,boss)).users.filter(x=>x.role!=='country_director'))
@@ -39,12 +39,12 @@ async function fixture(){
    tokens[name]=await login(db,name);
  return {db,tokens};
 }
-test('official HQ names contain exactly nine units including Monday Staff',()=>{
- assert.equal(HQ_UNITS.length,9);
+test('official HQ names contain ten units including Event and Monday Staff',()=>{
+ assert.equal(HQ_UNITS.length,10);
  assert.equal(HQ_UNITS.find(x=>x.id==='monday-staff')?.en,'Monday Staff Program');
- assert.equal(new Set(hqRoles).size,9);
+ assert.equal(new Set(hqRoles).size,10);
 });
-test('all nine assigned HQ leaders can see every HQ department report, not just their own',async()=>{
+test('all ten assigned HQ leaders can see every HQ department report, not just their own',async()=>{
  const {db,tokens}=await fixture(),ids=[];
  for(let i=0;i<hqRoles.length;i++){
   const role=hqRoles[i],department=roleDepartments[role];
@@ -52,14 +52,14 @@ test('all nine assigned HQ leaders can see every HQ department report, not just 
     status:'submitted',department,center:'',month:'2026-11',activity:'Report '+i});
   ids.push(result.id);
  }
- for(let i=0;i<9;i++){
+ for(let i=0;i<10;i++){
   const actual=(await state(db,tokens['HQ'+i])).reports;
-  assert.equal(actual.length,9,'HQ role '+hqRoles[i]+' should see nine reports');
+  assert.equal(actual.length,10,'HQ role '+hqRoles[i]+' should see ten reports');
   assert.deepEqual(new Set(actual.map(x=>x.id)),new Set(ids));
   assert.equal(seesReports((await state(db,tokens['HQ'+i])).me),true);
  }
- assert.equal((await state(db,tokens.Director)).reports.length,9);
- for(const name of ['Center','CenterArts','OrdinaryStaff','LegacyEvent','InvalidHQ']){
+ assert.equal((await state(db,tokens.Director)).reports.length,10);
+ for(const name of ['Center','CenterArts','OrdinaryStaff','InvalidHQ']){
   const r=await state(db,tokens[name]);
   assert.deepEqual(r.reports,[],'HQ reports should be denied to '+name);
   assert.equal(seesReports(r.me),false);
@@ -119,6 +119,24 @@ test('HQ monthly v11 reports are shared across nine leaders but center reports a
  assert.equal((await state(db,tokens.Center)).v11.records.some(x=>x.id===a.id),false);
  assert.equal((await state(db,tokens.OrdinaryStaff)).v11.records.some(x=>x.id===a.id),false);
  assert.equal((await state(db,tokens.Director)).v11.records.some(x=>x.id===a.id),true);
+});
+
+test('center department leader can submit to the responsible HQ department without changing their center department',async()=>{
+ const {db,tokens}=await fixture();
+ const saved=await command(db,tokens.CenterArts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{
+  title:'Arts report for Event remit',month:'2026-12',activity:'Center event support',result:'Completed',
+  departmentType:'event',centerDepartment:'arts',reportMode:'center_submission',eventsHeld:1,participants:35
+ }});
+ const rec=db.one('v11_records',saved.id);
+ assert.equal(rec.data.departmentType,'event');
+ assert.equal(rec.data.centerDepartment,'arts');
+ assert.equal((await state(db,tokens.HQ9)).v11.records.some(x=>x.id===saved.id),false,'HQ event source is visible only after submission');
+ await command(db,tokens.CenterArts,'v11.transition',{id:rec.id,version:rec._v,decision:'submit'});
+ assert.equal((await state(db,tokens.HQ9)).v11.records.some(x=>x.id===saved.id),true,'Event HQ leader receives the submitted source');
+ assert.equal((await state(db,tokens.HQ1)).v11.records.some(x=>x.id===saved.id),false,'Other HQ departments do not receive this source');
+ await assert.rejects(command(db,tokens.CenterArts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{
+  title:'Wrong center department',month:'2026-12',activity:'Test',result:'Test',departmentType:'event',centerDepartment:'worship'
+ }}),isForbidden);
 });
 
 test('HQ department leaders can read only center monthly reports tagged to their department remit',async()=>{

@@ -19,13 +19,13 @@ test('service worker offline reload, encrypted new draft, reconnect sync',async(
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.locator('#gaiusV11 [data-section="offline"]').click();
  await page.locator('#offlinePassphrase').fill('synthetic-offline-passphrase');
- await page.locator('#offlineUnlock button').click();
+ await page.locator('#offlineUnlock button[type="submit"]').click();
  await expect(page.locator('#gaiusV11')).toContainText('Encrypted pending drafts');
  await context.setOffline(true);
  await page.reload();
  await expect(page.locator('#offlinePassphrase')).toBeVisible();
  await page.locator('#offlinePassphrase').fill('synthetic-offline-passphrase');
- await page.locator('#offlineUnlock button').click();
+ await page.locator('#offlineUnlock button[type="submit"]').click();
  await expect(page.locator('#gaiusV11')).toContainText('Encrypted pending drafts');
  await expect(page.locator('#offlineMonday')).toHaveCount(0);
  await expect(page.locator('#gaiusV11 [data-section="delegation"]')).toHaveCount(0);
@@ -86,7 +86,7 @@ test('extended workspace restores director navigation, reads cached records and 
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.locator('#gaiusV11 .v11nav [data-section="offline"]').click();
  await page.locator('#offlinePassphrase').fill('synthetic-offline-passphrase');
- await page.locator('#offlineUnlock button').click();
+ await page.locator('#offlineUnlock button[type="submit"]').click();
  await expect(page.locator('#gaiusV11 [data-v="extended"]')).toBeVisible();
  page.once('dialog',d=>d.accept());
  await page.locator('#gaiusV11 [data-v="extended"]').click();
