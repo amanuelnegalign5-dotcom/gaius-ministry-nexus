@@ -9,7 +9,8 @@ export const HQ_UNITS = [
  {id:'establishment',am:'የማዕከላት ምስረታና',en:'Department of Centers Establishment',unverified:true},
  {id:'media-pr',am:'ሚደያ እና ህዘብ ግንኙነት',en:'Media and Public Relation'},
  {id:'research',am:'የጥናት የምርምር እና ስልጠና',en:'Research and Training'},
- {id:'monday-staff',am:'የሰኞ ሠራተኞች ፕሮግራም',en:'Monday Staff Program'}
+ {id:'monday-staff',am:'የሰኞ ሠራተኞች ፕሮግራም',en:'Monday Staff Program'},
+ {id:'event',am:'የዝግጅትና ፈንድሬዚንግ ክፍል',en:'Event and Fund-raising Department'}
 ];
 export const CENTER_UNITS = [
  {id:'c-admin',am:'የአስተዳደር እና ፋይናንስ የአገልግሎት ክፍል',en:'Center Administration and Finance'},
