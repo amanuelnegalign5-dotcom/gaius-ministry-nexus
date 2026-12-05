@@ -144,11 +144,12 @@ function save(db,u,p){
  if(kind==='monthly'&&scopeType==='center'&&data.departmentType)data.reportMode='center_submission';
  // A center department cannot label or publish reports for a different department.
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
-  // Bind this report to the center department assigned to the authenticated user;
-  // do not trust a client-supplied department label.
-  if(data.centerDepartment)check(sameUnit(centerDepartmentKey(data.centerDepartment),centerDepartmentKey(u.department)),'departmentScopeMismatch');
+  // The center department is identity-bound; the HQ remit is selected separately.
+  const legacyOwnDepartment=!data.centerDepartment&&(!data.departmentType||sameUnit(data.departmentType,u.department));
+  check(isNineHQDepartment(data.departmentType)||legacyOwnDepartment,'forbidden');
+  if(data.centerDepartment)check(sameUnit(centerDepartmentKey(data.centerDepartment),centerDepartmentKey(u.department)),'forbidden');
   data.centerDepartment=centerDepartmentKey(u.department);
-  if(!data.departmentType)data.departmentType=u.department; // legacy center-only report compatibility
+  if(!data.departmentType)data.departmentType=u.department;
  }
  if(kind==='visits'){
    check(isDirector(u)&&scopeType==='personal'&&scopeId===u.id,'forbidden');
