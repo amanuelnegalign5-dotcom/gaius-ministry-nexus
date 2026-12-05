@@ -121,6 +121,24 @@ test('HQ monthly v11 reports are shared across nine leaders but center reports a
  assert.equal((await state(db,tokens.Director)).v11.records.some(x=>x.id===a.id),true);
 });
 
+test('center department leader can submit to the responsible HQ department without changing their center department',async()=>{
+ const {db,tokens}=await fixture();
+ const saved=await command(db,tokens.CenterArts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{
+  title:'Arts report for Event remit',month:'2026-12',activity:'Center event support',result:'Completed',
+  departmentType:'event',centerDepartment:'arts',reportMode:'center_submission',eventsHeld:1,participants:35
+ }});
+ const rec=db.one('v11_records',saved.id);
+ assert.equal(rec.data.departmentType,'event');
+ assert.equal(rec.data.centerDepartment,'arts');
+ assert.equal((await state(db,tokens.HQ9)).v11.records.some(x=>x.id===saved.id),false,'HQ event source is visible only after submission');
+ await command(db,tokens.CenterArts,'v11.transition',{id:rec.id,version:rec._v,decision:'submit'});
+ assert.equal((await state(db,tokens.HQ9)).v11.records.some(x=>x.id===saved.id),true,'Event HQ leader receives the submitted source');
+ assert.equal((await state(db,tokens.HQ1)).v11.records.some(x=>x.id===saved.id),false,'Other HQ departments do not receive this source');
+ await assert.rejects(command(db,tokens.CenterArts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{
+  title:'Wrong center department',month:'2026-12',activity:'Test',result:'Test',departmentType:'event',centerDepartment:'worship'
+ }}),isForbidden);
+});
+
 test('HQ department leaders can read only center monthly reports tagged to their department remit',async()=>{
  const {db,tokens}=await fixture();
  const centerToken=tokens.Center;
