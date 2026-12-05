@@ -139,20 +139,14 @@ window.addEventListener('load',()=>{
   },4500);
 });
 </script>
-<script>document.addEventListener("DOMContentLoaded",()=>{const input=document.getElementById("password"),button=document.getElementById("togglePassword");if(!input||!button)return;button.addEventListener("click",()=>{const showing=input.type==="password";input.type=showing?"text":"password";button.textContent=showing?"ደብቅ":"አሳይ";button.setAttribute("aria-pressed",String(showing));});});</script>
 <script>
-/* Add accessible show/hide controls to every password field, including dynamically rendered forms. */
-(()=>{function addPasswordToggles(){
- document.querySelectorAll('input[type="password"]').forEach(input=>{
-  if(input.closest('.passwordToggleRow'))return;
-  const wrap=document.createElement('div');wrap.className='passwordToggleRow';
-  input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
-  const button=document.createElement('button');button.type='button';button.className='btn ghost';button.textContent='አሳይ';button.setAttribute('aria-pressed','false');button.setAttribute('aria-label','Show password');
-  button.addEventListener('click',()=>{const show=input.type==='password';input.type=show?'text':'password';button.textContent=show?'ደብቅ':'አሳይ';button.setAttribute('aria-pressed',String(show));button.setAttribute('aria-label',show?'Hide password':'Show password');});
-  wrap.appendChild(button);
- });
-}
+/* Localized password visibility controls; labels follow the app's active language. */
+(()=>{const words=()=>localStorage.gLang==='en'?{show:'Show',hide:'Hide'}:{show:'አሳይ',hide:'ደብቅ'};
+function refreshPasswordLabels(){const w=words();document.querySelectorAll('.passwordToggleRow').forEach(row=>{const input=row.querySelector('input'),button=row.querySelector('button');if(!input||!button)return;const visible=input.type!=='password',label=visible?w.hide:w.show;if(button.textContent!==label)button.textContent=label;button.setAttribute('aria-label',visible?(localStorage.gLang==='en'?'Hide password':'ይለፍ ቃሉን ደብቅ'):(localStorage.gLang==='en'?'Show password':'ይለፍ ቃሉን አሳይ'));button.setAttribute('aria-pressed',String(visible));});}
+function addPasswordToggles(){document.querySelectorAll('input[type="password"]').forEach(input=>{if(input.closest('.passwordToggleRow'))return;const wrap=document.createElement('div');wrap.className='passwordToggleRow';input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);const button=document.createElement('button');button.type='button';button.className='btn ghost';button.addEventListener('click',()=>{input.type=input.type==='password'?'text':'password';refreshPasswordLabels();});wrap.appendChild(button);});refreshPasswordLabels();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addPasswordToggles);else addPasswordToggles();
+document.addEventListener('change',event=>{if(event.target.matches('#langApp,#langAuth'))setTimeout(refreshPasswordLabels,0);});
+window.addEventListener('storage',event=>{if(event.key==='gLang')refreshPasswordLabels();});
 new MutationObserver(addPasswordToggles).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
