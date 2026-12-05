@@ -1,5 +1,5 @@
 import {v11Grant,grantContext,operationModule} from './gaius-grant-bridge.js';
-import {V11_KINDS,V11_KINDS_LIST} from './gaius-v11-model.js';
+import {V11_KINDS,V11_KINDS_LIST,CENTER_UNITS} from './gaius-v11-model.js';
 import {hqDepartmentAliases,isHQReporter,isDirectorRole,isNineHQDepartment,isCenterAccount,legacyPermission,validCenterAttendance,sameAttendanceWeek,centerPermission,centerRosterManager,centerCanReview} from './gaius-report-policy.js';
 // Authoritative v11 permission logic. Every API write/read runs these checks in the Worker.
 const clean=(x,n=9000)=>String(x??'').trim().slice(0,n);
@@ -28,7 +28,8 @@ const sameCenter=(u,key,ctx)=>sameUnit(u?.center,key)||!!ctx?.resolve(u?.center)
 const hqLeader=u=>isHQReporter(u);
 const centerMember=u=>CENTER_ROLES.has(u?.role)&&!!u.center;
 const centerReader=u=>!!u?.center&&(centerMember(u)||['potential_center_leader','potential_department_leader'].includes(u.role));
-const centerDepartmentMatches=(u,r)=>sameUnit(u.department,r.data?.departmentType||r.data?.department||r.data?.unit);
+const centerDepartmentKey=value=>CENTER_UNITS.find(x=>[x.id,x.en,x.am].some(v=>sameUnit(v,value)))?.id||String(value??'').trim();
+const centerDepartmentMatches=(u,r)=>sameUnit(centerDepartmentKey(u.department),centerDepartmentKey(r.data?.centerDepartment||r.data?.department||r.data?.unit));
 const sharedStatus=r=>['approved','submitted'].includes(r.status);
 function canRead(u,r,db,ctx=null){
  if(!active(u))return false;
@@ -119,6 +120,7 @@ function validate(k,input){
  }
  if(k==='monthly'&&out.reportMode)check(['center_submission','department_performance','centers_consolidated'].includes(out.reportMode),'reportModeInvalid',400);
  if(k==='monthly'&&out.departmentType)check(out.departmentType.length<=120,'departmentTypeInvalid',400);
+ if(k==='monthly'&&out.centerDepartment)check(CENTER_UNITS.some(x=>x.id===out.centerDepartment),'centerDepartmentInvalid',400);
  if(k==='plans6'&&out.start&&out.end)check(out.start<=out.end,'dateInvalid',400);
  return out;
 }
@@ -142,8 +144,8 @@ function save(db,u,p){
  if(kind==='monthly'&&scopeType==='center'&&data.departmentType)data.reportMode='center_submission';
  // A center department cannot label or publish reports for a different department.
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
-  check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');
-  data.departmentType=u.department;
+  check(!!data.centerDepartment&&sameUnit(centerDepartmentKey(data.centerDepartment),centerDepartmentKey(u.department)),'departmentScopeMismatch');
+  data.centerDepartment=centerDepartmentKey(u.department);
  }
  if(kind==='visits'){
    check(isDirector(u)&&scopeType==='personal'&&scopeId===u.id,'forbidden');
