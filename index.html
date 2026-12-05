@@ -95,25 +95,7 @@
 #app input[type="date"]::-webkit-date-and-time-value,#app input[type="month"]::-webkit-date-and-time-value{min-width:0;width:100%;margin:0;text-align:left}
 #app input[type="date"]::-webkit-calendar-picker-indicator,#app input[type="month"]::-webkit-calendar-picker-indicator{margin-left:auto;flex:0 0 auto}
 @media(max-width:760px){#app .row,#app .three{grid-template-columns:minmax(0,1fr)}#app .row>*,#app .three>*{width:100%;min-width:0}}
-
-/* Consistent sizing for Ethiopian year/month and native date controls in Nexus forms. */
-#gaiusV11 .v11fields{min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
-#gaiusV11 .v11field{display:flex;flex-direction:column;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
-#gaiusV11 .v11field input,#gaiusV11 .v11field select,#gaiusV11 .v11field textarea{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:45px;min-height:45px;padding:9px 10px;line-height:1.35}
-#gaiusV11 .v11field textarea{height:auto;min-height:100px}
-#gaiusV11 .v11field input[type="date"],#gaiusV11 .v11field input[type="month"],#gaiusV11 .v11field input[data-field="ethiopianYear"],#gaiusV11 .v11field input[data-field="ethiopianMonth"]{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
-#gaiusV11 .v11field input[type="date"],#gaiusV11 .v11field input[type="month"]{-webkit-appearance:none;appearance:none;font:inherit;font-size:16px}
-#gaiusV11 .v11field input[type="date"]::-webkit-date-and-time-value,#gaiusV11 .v11field input[type="month"]::-webkit-date-and-time-value{width:100%;min-width:0;margin:0;text-align:left}
-@media(max-width:570px){#gaiusV11 .v11fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#gaiusV11 .v11field{font-size:14px}#gaiusV11 .v11field input,#gaiusV11 .v11field select{font-size:14px;padding:8px 7px}#gaiusV11 .v11field input[type="date"],#gaiusV11 .v11field input[type="month"]{font-size:16px}#gaiusV11 .v11field:has(textarea),#gaiusV11 .v11extras{grid-column:1/-1}}
-/* Keep the dashboard's display, month and year controls in a balanced three-column row. */
-#app #dashboard>.card:first-child>.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
-#app #dashboard>.card:first-child>.row>*{min-width:0;width:100%;max-width:100%}
-#app #dashboard>.card:first-child>.row input,#app #dashboard>.card:first-child>.row select{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:45px}
-#app #dashboard>.card:first-child>.row input[type="month"]{font-size:16px;padding:8px; -webkit-appearance:none;appearance:none}
-#app #dashboard>.card:first-child>.row input[type="month"]::-webkit-date-and-time-value{width:100%;min-width:0;margin:0;text-align:left}
-#app #dashboard>.card:first-child>.row input[type="number"]{font-variant-numeric:tabular-nums}
-@media(max-width:420px){#app #dashboard>.card:first-child>.row{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#app #dashboard>.card:first-child>.row label{font-size:12px}#app #dashboard>.card:first-child>.row input,#app #dashboard>.card:first-child>.row select{padding:8px 5px;font-size:14px}#app #dashboard>.card:first-child>.row input[type="month"]{font-size:14px;padding:8px 4px}}
-</style><link rel="stylesheet" href="./gaius-v11.css?v=12.2.6"><link rel="stylesheet" href="./gaius-brand.css?v=12.2.6"></head><body>
+</style><link rel="stylesheet" href="./gaius-v11.css?v=12.2.4"><link rel="stylesheet" href="./gaius-brand.css?v=12.2.4"></head><body>
 <div id="auth" class="wrap"><section class="card login"><div class="top"><div class="logo" role="img" aria-label="GAIUS Ministry logo" style="background-image:url(./icons/gaius-white-logo.webp)"></div><div class="appearance-tools"><select data-appearance aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button type="button" class="btn ghost" data-help>About &amp; Help</button></div><select id="langAuth" style="width:auto"><option value="am">አማርኛ</option><option value="en">English</option></select></div><h1 data-i="title">ጋይዮስ ኔክሰስ</h1><div class="tabs"><button id="loginTab" class="btn on">መግቢያ</button><button id="registerTab" class="btn ghost">መመዝገቢያ</button></div><p id="authInstructions" class="notice hide"></p><div id="registerFields" class="hide"><div class="notice">* Required / ግዴታ</div><label>📷 <span data-i="photo"></span> (optional)</label><input id="regPhoto" type="file" accept="image/*"><img id="photoPreview" class="avatar hide"><label>👤 <span data-i="fullName"></span> *</label><input id="regName"><div class="row"><div><label><span data-i="role"></span> *</label><select id="regRole"><option value="media_leader">Media Department Leader</option><option value="followup_leader">Follow-up Department Leader</option><option value="service_leader">Service Coordination Department Leader</option><option value="counseling_leader">Counseling and Support Department Leader</option><option value="research_leader">Research and Training Department Leader</option><option value="event_leader">Event Department Leader</option><option value="admin_finance">Administrative and Finance Staff</option><option value="monday_leader">Monday Staff Program Leader</option><option value="international_staff">International Staff</option><option value="assisting_staff">Assisting Staff</option><option value="prayer_staff">Prayer Staff</option><option value="country_director">National Director</option><option value="international_director">International Director</option><option value="center_senior_leader">Center Senior Leader</option><option value="center_leader">Center Leader</option><option value="potential_center_leader">Potential Center Leader</option><option value="center_department_leader">Center Department Leader</option><option value="potential_department_leader">Potential Department Leader</option><option value="volunteer">Volunteer</option><option value="hq_staff">HQ Staff</option></select></div><div><label><span data-i="department"></span> <span id="regDeptStar">*</span></label><select id="regDept"><option>Media</option><option>Follow-up</option><option>Service Coordination</option><option>Counseling and Support</option><option>Research and Training</option><option>Event</option><option>Administration and Finance</option><option>Monday Staff Program</option><option>International</option><option>Prayer</option><option>የ”ቻሪቲ” አገልግሎት ክፍል</option><option>የወንጌል ስርጭት አገልግሎት ክፍል</option><option>የ”አካዳሚክ” እገዛ የአገልግሎት ክፍል</option><option>የ”አርት” እና ስነ-ጽሁፍ አገልግሎት ክፍል</option><option>“ቡክ ክለብ”</option></select><label for="regCenter">ማዕከል / Center <span id="regCenterStar"></span></label><input id="regCenter" placeholder="e.g. Gerji / ገርጂ"></div></div><div id="directorBox" class="hide"><label for="directorCode" data-i="setupKeyLabel"></label><input id="directorCode" type="password" autocomplete="off"><button id="directorSendOtp" type="button" class="btn ghost">ወደ Email ኮድ ላክ / Send email code</button><p id="directorStatus" class="muted" role="status"></p><label for="directorOtp">የEmail ማረጋገጫ ኮድ * / Email verification code *</label><input id="directorOtp" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="00000000"></div><div class="row"><div><label>📞 <span data-i="phone"></span> *</label><input id="regPhone" type="tel"></div><div><label>✉️ Email *</label><input id="regEmail" type="email"></div><div><label>💼 <span data-i="profession"></span> (optional)</label><input id="regProfession"></div><div><label>⛪ <span data-i="church"></span></label><input id="regChurch"></div><div><label><span data-i="churchService"></span></label><input id="regChurchService"></div><div><label><span data-i="talents"></span></label><input id="regTalents"></div><div><label><span data-i="hobbies"></span></label><input id="regHobbies"></div><div><label><span data-i="languages"></span></label><input id="regLanguages"></div><div><label data-i="country"></label><input id="regCountry" value="Ethiopia"></div><div><label data-i="region"></label><select id="regRegion"><option>Addis Ababa</option><option>Dire Dawa</option><option>Oromia</option><option>Amhara</option><option>Tigray</option><option>Sidama</option><option>Central Ethiopia</option><option>South Ethiopia</option><option>South West Ethiopia</option><option>Afar</option><option>Somali</option><option>Benishangul-Gumuz</option><option>Gambela</option><option>Harari</option></select></div><div><label data-i="city"></label><input id="regCity"></div><div><label data-i="subcity"></label><select id="regSubcity"><option value="">Not applicable</option><option>Addis Ketema</option><option>Akaky Kaliti</option><option>Arada</option><option>Bole</option><option>Gullele</option><option>Kirkos</option><option>Kolfe Keranio</option><option>Lemi Kura</option><option>Lideta</option><option>Nifas Silk-Lafto</option><option>Yeka</option></select></div><div><label data-i="woreda"></label><input id="regWoreda"></div><div><label data-i="kebele"></label><input id="regKebele"></div><div><label data-i="landmark"></label><input id="regLandmark"></div></div><h2>🛡️ <span data-i="privacyTitle"></span></h2><div id="privacy" class="privacy"></div><div class="muted" data-i="privacyHelp"></div></div><div id="authCredentials"><label for="username"><span data-i="username">የተጠቃሚ ስም</span> *</label><input id="username" autocomplete="username"><label for="password">🔐 <span data-i="password">የይለፍ ቃል</span> *</label><div class="passwordToggleRow"><input id="password" type="password" autocomplete="current-password"><button id="togglePassword" type="button" class="btn ghost" aria-pressed="false">አሳይ</button></div><p id="offlineLoginHelp" class="muted hide"></p><div id="confirmBox" class="hide"><label><span data-i="confirmPassword"></span> *</label><input id="confirmPassword" type="password"></div><div class="actions"><button id="authBtn" class="btn">ግባ</button><button id="offlineLoginBtn" type="button" class="btn ghost hide">Sign in offline</button><button id="forgotPassword" type="button" class="btn ghost" data-i="forgotPassword">የይለፍ ቃል ረሳሁ</button></div></div>
 <div id="resetPanel" class="hide recoveryBox">
   <h2 data-i="resetTitle"></h2><p class="notice" data-i="recoveryInstructions"></p>
@@ -155,7 +137,7 @@ const P=[['🔐','የመግቢያ መረጃዬን አላጋራም።','I will no
 window.GAIUS_V10={originals:ORIGINAL_REPORTS,translations:I,privacy:P};
 </script>
 <script src="./gaius-config.js"></script>
-<script type="module" src="./gaius-appearance-help.js?v=12.2.6"></script><script type="module" src="./gaius-app.js?v=12.2.6"></script><script type="module" src="./gaius-v11-ui.js?v=12.2.6"></script><script type="module" src="./gaius-governance-ui.js?v=12.2.6"></script>
+<script type="module" src="./gaius-appearance-help.js?v=12.2.4"></script><script type="module" src="./gaius-app.js?v=12.2.4"></script><script type="module" src="./gaius-v11-ui.js?v=12.2.4"></script><script type="module" src="./gaius-governance-ui.js?v=12.2.4"></script>
 <script>
 window.addEventListener('load',()=>{
   setTimeout(()=>{
@@ -166,40 +148,15 @@ window.addEventListener('load',()=>{
 });
 </script>
 <script>
-/* Password visibility controls: bind directly to each button, including dynamically rendered fields.
-   The visible label intentionally remains Amharic. */
-(()=>{
- const refreshRow=row=>{
-  const input=row.querySelector('input'),button=row.querySelector('button');if(!input||!button)return;
-  const visible=input.type==='text';
-  button.textContent=visible?'ደብቅ':'አሳይ';
-  button.setAttribute('aria-label',visible?'ይለፍ ቃሉን ደብቅ':'ይለፍ ቃሉን አሳይ');
-  button.setAttribute('aria-pressed',String(visible));
- };
- const bind=()=>{
-  document.querySelectorAll('input[type="password"]').forEach(input=>{
-   let row=input.closest('.passwordToggleRow');
-   if(!row){
-    row=document.createElement('div');row.className='passwordToggleRow';
-    input.parentNode.insertBefore(row,input);row.appendChild(input);
-   }
-   let button=row.querySelector('button');
-   if(!button){button=document.createElement('button');button.type='button';button.className='btn ghost';row.appendChild(button);}
-   if(button.dataset.visibilityBound!=='yes'){
-    button.dataset.visibilityBound='yes';
-    button.addEventListener('click',event=>{
-     event.preventDefault();
-     const field=row.querySelector('input');if(!field)return;
-     field.type=field.type==='password'?'text':'password';
-     refreshRow(row);
-    });
-   }
-   refreshRow(row);
-  });
-  document.querySelectorAll('.passwordToggleRow').forEach(refreshRow);
- };
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
- new MutationObserver(bind).observe(document.documentElement,{childList:true,subtree:true});
+/* Localized password visibility controls; labels follow the app's active language. */
+(()=>{const words=()=>localStorage.gLang==='en'?{show:'Show',hide:'Hide'}:{show:'አሳይ',hide:'ደብቅ'};
+function refreshPasswordLabels(){const w=words();document.querySelectorAll('.passwordToggleRow').forEach(row=>{const input=row.querySelector('input'),button=row.querySelector('button');if(!input||!button)return;const visible=input.type!=='password',label=visible?w.hide:w.show;if(button.textContent!==label)button.textContent=label;button.setAttribute('aria-label',visible?(localStorage.gLang==='en'?'Hide password':'ይለፍ ቃሉን ደብቅ'):(localStorage.gLang==='en'?'Show password':'ይለፍ ቃሉን አሳይ'));button.setAttribute('aria-pressed',String(visible));});}
+function bindToggle(row){const input=row.querySelector('input'),button=row.querySelector('button');if(!input||!button||button.dataset.passwordToggleBound==='yes')return;button.dataset.passwordToggleBound='yes';button.addEventListener('click',event=>{event.preventDefault();input.type=input.type==='password'?'text':'password';refreshPasswordLabels();});}
+function addPasswordToggles(){document.querySelectorAll('input[type="password"]').forEach(input=>{let row=input.closest('.passwordToggleRow');if(!row){row=document.createElement('div');row.className='passwordToggleRow';input.parentNode.insertBefore(row,input);row.appendChild(input);const button=document.createElement('button');button.type='button';button.className='btn ghost';row.appendChild(button);}bindToggle(row);});document.querySelectorAll('.passwordToggleRow').forEach(bindToggle);refreshPasswordLabels();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addPasswordToggles);else addPasswordToggles();
+document.addEventListener('change',event=>{if(event.target.matches('#langApp,#langAuth'))setTimeout(refreshPasswordLabels,0);});
+window.addEventListener('storage',event=>{if(event.key==='gLang')refreshPasswordLabels();});
+new MutationObserver(addPasswordToggles).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
 <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));</script>
