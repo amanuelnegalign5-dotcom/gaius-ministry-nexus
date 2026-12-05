@@ -146,7 +146,9 @@ function save(db,u,p){
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
   // Bind this report to the center department assigned to the authenticated user;
   // do not trust a client-supplied department label.
+  if(data.centerDepartment)check(sameUnit(centerDepartmentKey(data.centerDepartment),centerDepartmentKey(u.department)),'departmentScopeMismatch');
   data.centerDepartment=centerDepartmentKey(u.department);
+  if(!data.departmentType)data.departmentType=u.department; // legacy center-only report compatibility
  }
  if(kind==='visits'){
    check(isDirector(u)&&scopeType==='personal'&&scopeId===u.id,'forbidden');
