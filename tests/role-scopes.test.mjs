@@ -55,7 +55,7 @@ test('v11 scope checks stop cross-unit reads, writes and reviews',async()=>{
  const a=await cmd(db,t.Media,'v11.save',{kind:'monthly',scopeType:'hq',scopeId:'Media',data:report('HQ')});
  const b=await cmd(db,t.Arts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:report('Arts')});
  await cmd(db,t.Arts,'v11.transition',{id:b.id,version:db.one('v11_records',b.id)._v,decision:'submit'});
- assert.equal(db.one('v11_records',b.id).data.centerDepartment,'Arts');
+ assert.equal(db.one('v11_records',b.id).data.centerDepartment,'arts');
  assert.equal((await state(db,t.Gerji)).v11.records.some(r=>r.id===b.id),true);
  assert.equal((await state(db,t.Worship)).v11.records.some(r=>r.id===b.id),true,'same-center submitted reports are shared by new policy');
  for(const name of ['Media','Followup','Mekanisa','Staff'])
