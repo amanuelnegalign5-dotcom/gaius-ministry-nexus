@@ -36,7 +36,7 @@ function canRead(u,r,db,ctx=null){
  if(isCenterAccount(u)&&r.scopeType==='hq')return false;
  if(r.scopeType==='personal')return r.ownerId===u.id;
  if(db){const g=ctx||grantContext(db,u);if(g.record(r,'view')||g.record(r,'approve')||g.record(r,'edit')||r.ownerId===u.id&&g.record(r,'create'))return true;}
- // HQ plans/reports are shared only among the nine assigned HQ leaders and
+ // HQ plans/reports are shared only among the assigned HQ department leaders and
  // the real Directors. A custom fullAdmin flag is NOT a reporting role.
  // HQ department leaders may read only center monthly submissions explicitly tagged to their own remit.
  if(r.scopeType==='center'&&r.kind==='monthly'&&hqLeader(u)&&sameHQDepartment(r.data?.departmentType,u.department)&&sharedStatus(r))return true;
@@ -63,7 +63,7 @@ function canRead(u,r,db,ctx=null){
   return centerDepartmentMatches(u,r)&&sharedStatus(r);
  }
  if(r.scopeType==='hq'){
-  if(!hqLeader(u)||!sameUnit(u.department,r.scopeId))return false;
+  if(!hqLeader(u)||!sameHQDepartment(u.department,r.scopeId))return false;
   return r.ownerId===u.id||sharedStatus(r);
  }
  return false;
@@ -89,7 +89,7 @@ function canCreate(u,k,scopeType,scopeId,ctx=null,allowGrant=true){
  if(k==='followups')return u.role==='center_senior_leader'&&scopeType==='center'&&sameCenter(u,scopeId,ctx);
  if(scopeType==='center'&&centerReader(u)&&sameCenter(u,scopeId,ctx)&&!centerMember(u))return k==='monthly'&&centerPermission(u,'center:submit_reports')||k==='plans6'&&centerPermission(u,'center:submit_plans');
  if(scopeType==='center')return centerMember(u)&&sameCenter(u,scopeId,ctx)&&!V11_KINDS[k].fullOnly;
- if(scopeType==='hq')return hqLeader(u)&&sameUnit(scopeId,u.department)&&!V11_KINDS[k].centerOnly;
+ if(scopeType==='hq')return hqLeader(u)&&sameHQDepartment(scopeId,u.department)&&!V11_KINDS[k].centerOnly;
  if(scopeType==='organization')return granted(u,'v11:publish')&&['updates'].includes(k);
  return false;
 }
