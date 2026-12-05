@@ -1,5 +1,5 @@
 import * as vault from './gaius-offline-vault.js';
-import {eligibleGrantRecipient,isCenterAccount,OFFLINE_POLICY_OPTIONS} from './gaius-report-policy.js';
+import {eligibleGrantRecipient,isCenterAccount,OFFLINE_POLICY_OPTIONS,hqDepartmentAliases} from './gaius-report-policy.js';
 import * as store from './gaius-store.js';
 import {V11_KINDS, V11_KINDS_LIST,HQ_UNITS,CENTER_UNITS,FOCUS,TEACHING_UNITS,NEXUS_DEPARTMENT_FIELDS} from './gaius-v11-model.js';
 import {visitCompliance,indicators,safePerformance,compatiblePlannedActual} from './gaius-nexus-analytics.js';
@@ -53,6 +53,8 @@ async function load(reuse=false){
  return state;
 }
 const directorRole=role=>role==='country_director'||role==='international_director';
+const HQ_ROLE_UNIT={admin_finance:'admin-finance',followup_leader:'followup',service_leader:'coordination',counseling_leader:'counseling',support_leader:'support',establishment_leader:'establishment',media_leader:'media-pr',research_leader:'research',monday_leader:'monday-staff'};
+const departmentKey=value=>{const v=String(value||'').trim().toLowerCase();const direct=HQ_UNITS.find(u=>[u.id,u.en,u.am].some(x=>String(x).trim().toLowerCase()===v));if(direct)return direct.id;for(const [role,names] of Object.entries(hqDepartmentAliases))if(names.some(n=>String(n).trim().toLowerCase()===v))return HQ_ROLE_UNIT[role]||value;return value;};
 let autoOpenedDirectorId=null,opening=false,viewEpoch=0;
 function showOpenError(e){
  const message=text('የሥራ ቦታ መክፈት አልተቻለም፦ ','Could not open workspace: ')+(e?.message||String(e));
@@ -201,7 +203,7 @@ function reportFields(rec){
   if(state?.offlineOnly&&!state.extended)return V11_KINDS[kind].fields.filter(f=>f[0]!=='fileId'&&!(kind==='centerAttendance'&&f[0]==='note')).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
   if(state?.offlineOnly&&kind!=='monthly')return V11_KINDS[kind].fields.filter(f=>!['fileId','photoFileId'].includes(f[0])&&!(kind==='centerAttendance'&&f[0]==='note')).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
   if(kind!=='monthly')return V11_KINDS[kind].fields.map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
-  const isHQ=caps().director||mine()==='hq',unit=rec?.data?.departmentType||HQ_UNITS.find(u=>u.en===my().department||u.id===my().department)?.id||'',mode=rec?.data?.reportMode||reportModeSelection||(isHQ?'department_performance':'center_submission');
+  const isHQ=caps().director||mine()==='hq',unit=departmentKey(rec?.data?.departmentType||HQ_ROLE_UNIT[my().role]||my().department||''),mode=rec?.data?.reportMode||reportModeSelection||(isHQ?'department_performance':'center_submission');
   const common=V11_KINDS.monthly.fields.filter(f=>!SPECIAL_FIELDS.has(f[0])&&!['departmentType','reportMode','centersCovered','reportsReceived','reportsMissing','centerFindings','centerChallenges','recommendations'].includes(f[0])&&(!state.offlineOnly||f[0]!=='fileId'));
   const deptSelect=`<label class="v11field"><span>${text('የሪፖርት ተጠሪ HQ ክፍል','Responsible HQ department')} *</span><select id="v11DepartmentType" data-field="departmentType" required>${opts([['','—'],...HQ_UNITS.map(u=>[u.id,text(u.am,u.en)])],unit)}</select></label>`;
   const modeSelect=isHQ?`<label class="v11field"><span>${text('የሪፖርት ዓይነት','Report type')}</span><select id="v11ReportMode" data-field="reportMode">${opts([['department_performance',text('የክፍሉ የራሱ ሥራ','Department’s own work')],['centers_consolidated',text('ከማዕከላት የተሰበሰበ ሪፖርት','Consolidated center report')]],mode)}</select></label>`:'<input type="hidden" data-field="reportMode" value="center_submission">';
@@ -500,7 +502,7 @@ function exportRecord(id,format){const item=records().find(x=>x.id===id);if(!ite
 }
 function exportBatch(format){
  const month=$('v11ExportMonth')?.value||'',source=$('v11ExportSource')?.value||'all',department=$('v11ExportDepartment')?.value||'',center=$('v11ExportCenter')?.value||'';
- const items=records().filter(r=>r.kind==='monthly'&&r.status!=='archived'&&(!month||r.data?.month===month)&&(source==='all'||r.scopeType===source)&&(!department||r.data?.departmentType===department||r.scopeId===department||HQ_UNITS.some(u=>u.id===department&&(r.data?.departmentType===u.en||r.scopeId===u.en)))&&(!center||r.scopeId===center)).sort((a,b)=>String(a.scopeId).localeCompare(String(b.scopeId))||String(a.data?.month||'').localeCompare(String(b.data?.month||'')));
+ const items=records().filter(r=>r.kind==='monthly'&&r.status!=='archived'&&(!month||r.data?.month===month)&&(source==='all'||r.scopeType===source)&&(!department||departmentKey(r.data?.departmentType||r.scopeId)===department)&&(!center||r.scopeId===center)).sort((a,b)=>String(a.scopeId).localeCompare(String(b.scopeId))||String(a.data?.month||'').localeCompare(String(b.data?.month||'')));
  if(!items.length)throw Error(text('አውርድ የሚቻል ሪፖርት የለም','No authorized reports to export'));
  const rows=[];
  for(const item of items){const def=V11_KINDS.monthly;rows.push([text('ሪፖርት','Report'),item.data.title||item.data.activity||'—'],[text('ሪፖርት ወር','Reporting month'),item.data.month||'—'],[text('HQ ክፍል','HQ department'),item.data.departmentType||item.scopeId],[text('የመረጃ ምንጭ','Source'),item.scopeType+' / '+item.scopeId],[text('ሁኔታ','Status'),statusText(item.status)],...def.fields.filter(f=>!['title','month','departmentType','reportMode'].includes(f[0])).map(f=>[text(f[1],f[2]),item.data?.[f[0]]??'—']),['—','—']);}
