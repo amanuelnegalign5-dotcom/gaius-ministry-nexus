@@ -39,7 +39,7 @@ async function fixture(){
    tokens[name]=await login(db,name);
  return {db,tokens};
 }
-test('official HQ names contain exactly nine units including Monday Staff',()=>{
+test('official HQ names contain ten units including Event and Monday Staff',()=>{
  assert.equal(HQ_UNITS.length,10);
  assert.equal(HQ_UNITS.find(x=>x.id==='monday-staff')?.en,'Monday Staff Program');
  assert.equal(new Set(hqRoles).size,10);
