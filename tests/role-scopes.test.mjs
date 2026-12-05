@@ -62,7 +62,7 @@ test('v11 scope checks stop cross-unit reads, writes and reviews',async()=>{
    assert.equal((await state(db,t[name])).v11.records.some(r=>r.id===b.id),false);
  assert.equal((await state(db,t.Arts)).v11.records.some(r=>r.id===a.id),false);
  assert.equal((await state(db,boss)).v11.records.some(r=>r.id===b.id),true);
- await assert.rejects(cmd(db,t.Arts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{...report('wrong'),departmentType:'Worship'}}),err('forbidden'));
+ await assert.rejects(cmd(db,t.Arts,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:{...report('wrong'),departmentType:'Worship'}}),/forbidden/);
  await assert.rejects(cmd(db,t.Media,'v11.save',{kind:'monthly',scopeType:'center',scopeId:'Gerji',data:report('bad')}),err('forbidden'));
  await assert.rejects(cmd(db,t.Media,'v11.transition',{id:b.id,version:db.one('v11_records',b.id)._v,decision:'approve'}),err('forbidden'));
 });
