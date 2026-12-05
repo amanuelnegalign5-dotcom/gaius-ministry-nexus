@@ -1,4 +1,4 @@
-// Central reporting policy: nine HQ departments plus the two Director roles.
+// Central reporting policy: HQ departments plus the two Director roles.
 // Legacy aliases preserve existing account assignments and historical reports.
 export const hqDepartmentAliases=Object.freeze({
  admin_finance:['Administration and Finance','admin-finance'],
@@ -9,7 +9,8 @@ export const hqDepartmentAliases=Object.freeze({
  establishment_leader:['Department of Centers Establishment','Centers Establishment','establishment'],
  media_leader:['Media','Media and Public Relation','Media & PR','media-pr'],
  research_leader:['Research and Training','research'],
- monday_leader:['Monday Staff Program','Monday Staff','monday-staff']
+ monday_leader:['Monday Staff Program','Monday Staff','monday-staff'],
+ event_leader:['Event and Fund-raising Team','Event Department','Event','event']
 });
 const normalizeUnit=v=>String(v??'').trim().toLowerCase();
 export const isNineHQDepartment=department=>Object.values(hqDepartmentAliases).some(
