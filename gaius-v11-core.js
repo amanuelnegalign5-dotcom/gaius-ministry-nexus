@@ -23,6 +23,7 @@ function belongs(u,r){
 const CENTER_ROLES=new Set(['center_senior_leader','center_leader','center_department_leader']);
 const unit=x=>String(x??'').trim().toLowerCase();
 const sameUnit=(a,b)=>!!unit(a)&&unit(a)===unit(b);
+const sameHQDepartment=(a,b)=>sameUnit(a,b)||Object.values(hqDepartmentAliases).some(names=>names.some(n=>sameUnit(n,a))&&names.some(n=>sameUnit(n,b)));
 const sameCenter=(u,key,ctx)=>sameUnit(u?.center,key)||!!ctx?.resolve(u?.center)&&ctx.resolve(u.center).id===ctx.resolve(key)?.id;
 const hqLeader=u=>isHQReporter(u);
 const centerMember=u=>CENTER_ROLES.has(u?.role)&&!!u.center;
@@ -38,7 +39,7 @@ function canRead(u,r,db,ctx=null){
  // HQ plans/reports are shared only among the nine assigned HQ leaders and
  // the real Directors. A custom fullAdmin flag is NOT a reporting role.
  // HQ department leaders may read only center monthly submissions explicitly tagged to their own remit.
- if(r.scopeType==='center'&&r.kind==='monthly'&&hqLeader(u)&&sameUnit(r.data?.departmentType,u.department)&&sharedStatus(r))return true;
+ if(r.scopeType==='center'&&r.kind==='monthly'&&hqLeader(u)&&sameHQDepartment(r.data?.departmentType,u.department)&&sharedStatus(r))return true;
  if(r.scopeType==='hq'&&['monthly','plans6'].includes(r.kind)){
   if(isDirectorRole(u))return true;
   if(!hqLeader(u)||!isNineHQDepartment(r.scopeId))return false;
