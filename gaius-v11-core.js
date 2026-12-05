@@ -144,8 +144,8 @@ function save(db,u,p){
  if(kind==='monthly'&&scopeType==='center'&&data.departmentType)data.reportMode='center_submission';
  // A center department cannot label or publish reports for a different department.
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
-  const assignedCenterDepartment=data.centerDepartment||u.department;
-  check(sameUnit(centerDepartmentKey(assignedCenterDepartment),centerDepartmentKey(u.department)),'departmentScopeMismatch');
+  // Bind this report to the center department assigned to the authenticated user;
+  // do not trust a client-supplied department label.
   data.centerDepartment=centerDepartmentKey(u.department);
  }
  if(kind==='visits'){
