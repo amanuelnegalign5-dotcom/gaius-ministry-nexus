@@ -12,7 +12,7 @@ const text=(am,en)=>localLang()==='am'?am:en;
 const statusText=s=>({draft:text('ረቂቅ','Draft'),submitted:text('ለማጽደቅ ቀርቧል','Submitted'),approved:text('ጸድቋል','Approved'),revision_requested:text('ማሻሻያ ተጠይቋል','Changes requested'),rejected:text('ውድቅ','Rejected'),archived:text('ተመዝግቦ ተዘግቷል','Archived'),pending:text('ማጽደቅ ይጠብቃል','Pending')}[s]||s);
 const scopeLabel=s=>({organization:text('ድርጅት','Organization'),hq:'HQ',center:text('ማዕከል','Center'),personal:text('የግል','Personal')}[s]||s);
 const validFileName=name=>String(name).replace(/[^\p{L}\p{N}_.-]+/gu,'_').slice(0,85)||'GAIUS';
-let active=false,section='overview',state=null,kind='plans6',editing=null,queueBusy=false,previewUrl=null;
+let active=false,section='overview',state=null,kind='plans6',editing=null,queueBusy=false,previewUrl=null,reportModeSelection='';
 let analysisFilters={month:'',center:'',department:'',ethiopianYear:'',ethiopianMonth:'',startDate:'',endDate:'',focus:'',status:'',unit:''},selectedCenter='',selectedWeek='';
 const root=document.createElement('section');root.id='gaiusV11';root.className='v11root';root.hidden=true;
 const app=$('app'),oldMain=app.querySelector('main'),header=app.querySelector('header .actions')||app.querySelector('header');
@@ -201,7 +201,7 @@ function reportFields(rec){
   if(state?.offlineOnly&&!state.extended)return V11_KINDS[kind].fields.filter(f=>f[0]!=='fileId'&&!(kind==='centerAttendance'&&f[0]==='note')).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
   if(state?.offlineOnly&&kind!=='monthly')return V11_KINDS[kind].fields.filter(f=>!['fileId','photoFileId'].includes(f[0])&&!(kind==='centerAttendance'&&f[0]==='note')).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
   if(kind!=='monthly')return V11_KINDS[kind].fields.map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
-  const isHQ=caps().director||mine()==='hq',unit=rec?.data?.departmentType||HQ_UNITS.find(u=>u.en===my().department||u.id===my().department)?.id||'',mode=rec?.data?.reportMode||(isHQ?'department_performance':'center_submission');
+  const isHQ=caps().director||mine()==='hq',unit=rec?.data?.departmentType||HQ_UNITS.find(u=>u.en===my().department||u.id===my().department)?.id||'',mode=rec?.data?.reportMode||reportModeSelection||(isHQ?'department_performance':'center_submission');
   const common=V11_KINDS.monthly.fields.filter(f=>!SPECIAL_FIELDS.has(f[0])&&!['departmentType','reportMode','centersCovered','reportsReceived','reportsMissing','centerFindings','centerChallenges','recommendations'].includes(f[0])&&(!state.offlineOnly||f[0]!=='fileId'));
   const deptSelect=`<label class="v11field"><span>${text('የሪፖርት ተጠሪ HQ ክፍል','Responsible HQ department')} *</span><select id="v11DepartmentType" data-field="departmentType" required>${opts([['','—'],...HQ_UNITS.map(u=>[u.id,text(u.am,u.en)])],unit)}</select></label>`;
   const modeSelect=isHQ?`<label class="v11field"><span>${text('የሪፖርት ዓይነት','Report type')}</span><select id="v11ReportMode" data-field="reportMode">${opts([['department_performance',text('የክፍሉ የራሱ ሥራ','Department’s own work')],['centers_consolidated',text('ከማዕከላት የተሰበሰበ ሪፖርት','Consolidated center report')]],mode)}</select></label>`:'<input type="hidden" data-field="reportMode" value="center_submission">';
@@ -481,7 +481,7 @@ async function saveRecord(){
  const requestId=crypto.randomUUID(),owner=my().id;
  async function queue(){await vault.queueDraft(owner,data,requestId);if(!active||owner!==my().id)return;state=vault.offlineState(owner)||{me:{id:owner},offlineOnly:true,v11:{records:[],files:[],capabilities:{}}};editing=null;section='offline';await render();alertMsg(text('በመሣሪያው በጥበቃ ተቀምጧል።','Encrypted draft saved on this device; not submitted.'));}
  if(store.shared&&(state.offlineOnly||!navigator.onLine)){await queue();return;}
- try{await store.command('v11.save',data,requestId);editing=null;await update();alertMsg(text('ረቂቅ ተቀምጧል','Draft saved'));}
+ try{await store.command('v11.save',data,requestId);editing=null;reportModeSelection='';await update();alertMsg(text('ረቂቅ ተቀምጧል','Draft saved'));}
  catch(e){if(e.message==='offline'&&store.shared){await queue();return;}throw e;}
 }
 
@@ -613,7 +613,7 @@ root.addEventListener('change',e=>{
  if(e.target.dataset.analyticsFilter){analysisFilters[e.target.dataset.analyticsFilter]=e.target.value;selectedCenter='';render();return;}
  if(e.target.id==='v11FileScope'){const unit=$('v11FileUnit');if(unit)unit.value=e.target.value==='personal'?my().id:e.target.value==='organization'?'org':'';return;}
  if(e.target.id==='v11DepartmentType'){const group=$('v11DeptExtras');if(group){group.innerHTML=(NEXUS_DEPARTMENT_FIELDS[e.target.value]||[]).map(f=>field(f,editing?.data?.[f[0]]??'')).join('');}return;}
-  if(e.target.id==='v11ReportMode'){editing=null;render();return;}
+  if(e.target.id==='v11ReportMode'){reportModeSelection=e.target.value;render();return;}
   if(e.target.id==='v11ReportMode'){editing=null;render();return;}
  if(e.target.id==='v11Kind'){kind=e.target.value;editing=null;render();}else if(e.target.id==='v11Scope'){const x=$('v11ScopeId');if(x)x.value=e.target.value==='personal'?my().id:e.target.value==='hq'?my().department||'':e.target.value==='center'?my().center||'':'org';}});
 root.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;
@@ -640,11 +640,11 @@ root.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)ret
  }
  if(op==='close'){close();return;}
  if(op==='showCenter'){selectedCenter=b.dataset.center;section='analytics';render();return;}
- if(op==='openKind'){if(state.offlineOnly&&!myAvailableKinds().includes(b.dataset.kind)&&!state.onlineKinds?.includes(b.dataset.kind))throw Error(text('ይህ ክፍል Online ይፈልጋል','This module requires online access'));kind=b.dataset.kind;editing=null;section='records';await render();return;}
+ if(op==='openKind'){reportModeSelection='';if(state.offlineOnly&&!myAvailableKinds().includes(b.dataset.kind)&&!state.onlineKinds?.includes(b.dataset.kind))throw Error(text('ይህ ክፍል Online ይፈልጋል','This module requires online access'));kind=b.dataset.kind;editing=null;section='records';await render();return;}
  if(op==='completeVisit'){if(state.offlineOnly)throw Error('offline');const item=records().find(r=>r.id===id);if(!item)throw Error('missing');if(!item.data.actualDate||!item.data.observations)throw Error(text('መጀመሪያ የተጎበኘበትን ቀንና የታዩትን ነገሮች በEdit ሙላ','Edit visit to enter actual date and observations first'));await store.command('v11.completeVisit',{id,version:item._v,actualDate:item.data.actualDate,observations:item.data.observations});await update();return;}
  if(op==='section'){if(!availableSections().includes(b.dataset.section))return;section=b.dataset.section;editing=null;if(state.offlineOnly){await render();return;}await update(true);return;}
- if(op==='cancel'){editing=null;render();return;}
- if(op==='edit'){const obj=records().find(r=>r.id===id);if(!obj)throw Error('missing');if(!obj.actions?.edit)throw Error('forbidden');kind=obj.kind;editing=obj;section='records';render();root.querySelector('#v11form')?.scrollIntoView({block:'start'});return;}
+ if(op==='cancel'){editing=null;reportModeSelection='';render();return;}
+ if(op==='edit'){reportModeSelection='';const obj=records().find(r=>r.id===id);if(!obj)throw Error('missing');if(!obj.actions?.edit)throw Error('forbidden');kind=obj.kind;editing=obj;section='records';render();root.querySelector('#v11form')?.scrollIntoView({block:'start'});return;}
  if(op==='transition'){await transition(id,b.dataset.decision);return;}
  if(op==='export'){exportRecord(id,b.dataset.as);return;}
   if(op==='exportBatch'){exportBatch(b.dataset.as);return;}
