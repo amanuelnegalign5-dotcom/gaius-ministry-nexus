@@ -21,7 +21,7 @@ export const isDirectorRole=u=>!!u&&(u.accountStatus||'active')==='active'&&
  ['country_director','international_director'].includes(u.role);
 
 // Authorization classification shared by the UI, legacy endpoints and governance.
-export const HQ_LEADER_ROLES=Object.freeze([...Object.keys(hqDepartmentAliases),'event_leader']);
+export const HQ_LEADER_ROLES=Object.freeze(Object.keys(hqDepartmentAliases));
 export const GENERAL_STAFF_ROLES=Object.freeze(['staff','hq_staff','international_staff','assisting_staff','prayer_staff']);
 export const CENTER_ROLE_NAMES=Object.freeze(['center_senior_leader','center_leader','center_department_leader','potential_center_leader','potential_department_leader','volunteer']);
 export const isCenterAccount=u=>!!u&&(CENTER_ROLE_NAMES.includes(u.role)||!!String(u.center||'').trim()&&!isDirectorRole(u));
@@ -29,7 +29,7 @@ export function roleClass(u){
  if(!u)return 'none';
  if(isDirectorRole(u))return 'director';
  if(isCenterAccount(u))return 'center';
- if(isHQReporter(u))return 'hq_leader';
+ if(HQ_LEADER_ROLES.includes(u.role))return 'hq_leader';
  if(GENERAL_STAFF_ROLES.includes(u.role))return 'staff';
  return 'none';
 }
