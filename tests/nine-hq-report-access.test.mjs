@@ -136,6 +136,8 @@ test('HQ department leaders can read only center monthly reports tagged to their
  const followState=await state(db,tokens.HQ1);
  const mediaState=await state(db,tokens.HQ6);
  assert.equal(followState.v11.records.some(r=>r.id===follow),true);
+ const followSource=followState.v11.records.find(r=>r.id===follow);
+ assert.equal(followSource.actions.approve,false,'department source submissions are read-only without an explicit grant');
  assert.equal(followState.v11.records.some(r=>r.id===media),false);
  assert.equal(mediaState.v11.records.some(r=>r.id===media),true);
  assert.equal(mediaState.v11.records.some(r=>r.id===follow),false);
