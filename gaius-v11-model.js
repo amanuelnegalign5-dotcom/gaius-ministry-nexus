@@ -9,7 +9,8 @@ export const HQ_UNITS = [
  {id:'establishment',am:'የማዕከላት ምስረታና',en:'Department of Centers Establishment',unverified:true},
  {id:'media-pr',am:'ሚደያ እና ህዘብ ግንኙነት',en:'Media and Public Relation'},
  {id:'research',am:'የጥናት የምርምር እና ስልጠና',en:'Research and Training'},
- {id:'monday-staff',am:'የሰኞ ሠራተኞች ፕሮግራም',en:'Monday Staff Program'}
+ {id:'monday-staff',am:'የሰኞ ሠራተኞች ፕሮግራም',en:'Monday Staff Program'},
+ {id:'event',am:'የዝግጅትና ፈንድሬዚንግ ክፍል',en:'Event and Fund-raising Department'}
 ];
 export const CENTER_UNITS = [
  {id:'c-admin',am:'የአስተዳደር እና ፋይናንስ የአገልግሎት ክፍል',en:'Center Administration and Finance'},
@@ -67,7 +68,8 @@ export const NEXUS_DEPARTMENT_FIELDS = {
  'admin-finance': [['procurement','ግዥና ሎጂስቲክስ','Procurement / logistics','long'],['plannedBudget','የታቀደ በጀት','Budget planned','number'],['spentBudget','ወጪ','Actual expenditure','number'],['financeEvidence','የፋይናንስ ማስረጃ','Finance evidence reference','text'],['pendingDecision','የሚጠብቅ ውሳኔ','Pending decisions','long']],
  'coordination': [['programs','የተስተባበሩ ፕሮግራሞች','Programs coordinated','number'],['unitsInvolved','የተሳተፉ ክፍሎች','Departments involved','long'],['centersInvolved','የተሳተፉ ማዕከላት','Participating centers','long']],
  'monday-staff': [['meetings','የሰኞ ስብሰባዎች','Monday meetings','number'],['staffPresent','የተገኙ ሠራተኞች','Staff present','number'],['absences','ያልተገኙ','Absences','number'],['decisions','የተወሰኑ ውሳኔዎች','Decisions','long'],['followup','የቀጣይ ክትትል ሥራዎች','Follow-up actions','long']],
- 'establishment': [['proposedCenters','ታቅደው ያሉ ማዕከላት','Proposed centers','number'],['readiness','ዝግጁነት','Readiness assessment','long'],['leadersIdentified','የተለዩ መሪዎች','Leaders identified','number'],['venueResources','ቦታና ግብዓት','Venue and resources','long'],['pendingRequirements','ያልተሟሉ መስፈርቶች','Pending requirements','long']]
+ 'establishment': [['proposedCenters','ታቅደው ያሉ ማዕከላት','Proposed centers','number'],['readiness','ዝግጁነት','Readiness assessment','long'],['leadersIdentified','የተለዩ መሪዎች','Leaders identified','number'],['venueResources','ቦታና ግብዓት','Venue and resources','long'],['pendingRequirements','ያልተሟሉ መስፈርቶች','Pending requirements','long']],
+ 'event': [['eventsPlanned','የታቀዱ ዝግጅቶች','Events planned','number'],['eventsHeld','የተካሄዱ ዝግጅቶች','Events held','number'],['centersParticipating','የተሳተፉ ማዕከላት','Centers participating','number'],['participants','የተሳታፊዎች ብዛት','Participants','number'],['eventTypes','የዝግጅት ዓይነቶች','Event types','long'],['fundraisingTarget','የታቀደ የገንዘብ ማሰባሰብ መጠን','Fundraising target','number'],['fundsRaised','የተሰበሰበ ገንዘብ','Funds raised','number'],['eventExpenses','የዝግጅት ወጪ','Event expenses','number'],['outcomes','የዝግጅቶች ውጤት','Event outcomes','long'],['challenges','ተግዳሮቶች','Challenges','long'],['nextEvents','ቀጣይ ዝግጅቶችና ዕቅዶች','Next events and plans','long']]
 };
 // Add common topical Excel-aligned fields. Distinct departmental forms determine visibility.
 V11_KINDS.monthly.fields.push(
