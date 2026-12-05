@@ -206,8 +206,8 @@ function reportFields(rec){
   const deptSelect=`<label class="v11field"><span>${text('የሪፖርት ተጠሪ HQ ክፍል','Responsible HQ department')} *</span><select id="v11DepartmentType" data-field="departmentType" required>${opts([['','—'],...HQ_UNITS.map(u=>[u.id,text(u.am,u.en)])],unit)}</select></label>`;
   const modeSelect=isHQ?`<label class="v11field"><span>${text('የሪፖርት ዓይነት','Report type')}</span><select id="v11ReportMode" data-field="reportMode">${opts([['department_performance',text('የክፍሉ የራሱ ሥራ','Department’s own work')],['centers_consolidated',text('ከማዕከላት የተሰበሰበ ሪፖርት','Consolidated center report')]],mode)}</select></label>`:'<input type="hidden" data-field="reportMode" value="center_submission">';
   const base=common.map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
-  if(isCenterAccount(my())){const centerFields=(NEXUS_DEPARTMENT_FIELDS[unit]||[]).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');if(!isHQ)return base.replace(/<[^>]*data-field="departmentType"[^>]*>[\s\S]*?<\/label>/,'');
-  return deptSelect+base+`<div id="v11DeptExtras" class="v11extras"><h3>${text('የተመረጠው የHQ ክፍል የሚፈልገው የማዕከል መረጃ','Department-specific center data')}</h3>${centerFields}</div><p class="v11guide">${text('የግል ስም፣ የምክር ጉዳይ ወይም ሚስጥራዊ መረጃ አታስገቡ፤ በቁጥርና በአጠቃላይ መረጃ ብቻ ይሙሉ።','Do not enter names, individual counseling cases or confidential personal details. Use aggregate data only.')}</p>`;}
+  if(isCenterAccount(my())){const centerFields=(NEXUS_DEPARTMENT_FIELDS[unit]||[]).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');return deptSelect+base+`<div id="v11DeptExtras" class="v11extras"><h3>${text('የተመረጠው የHQ ክፍል የሚፈልገው የማዕከል መረጃ','Department-specific center data')}</h3>${centerFields}</div><p class="v11guide">${text('የግል ስም፣ የምክር ጉዳይ ወይም ሚስጥራዊ መረጃ አታስገቡ፤ በቁጥርና በአጠቃላይ መረጃ ብቻ ይሙሉ።','Do not enter names, individual counseling cases or confidential personal details. Use aggregate data only.')}</p>`;}
+  if(!isHQ)return base;
   const extras=(NEXUS_DEPARTMENT_FIELDS[unit]||[]).map(f=>field(f,rec?.data?.[f[0]]??'')).join('');
   const consolidated=mode==='centers_consolidated'?`<div class="v11extras"><h3>${text('የማዕከላት የተሰበሰበ መረጃ','Consolidated center information')}</h3>${field(['centersCovered','የተሸፈኑ ማዕከላት','Centers covered','long'],rec?.data?.centersCovered??'')}${field(['reportsReceived','የተቀበሉ ሪፖርቶች ብዛት','Reports received','number'],rec?.data?.reportsReceived??'')}${field(['reportsMissing','ያልቀረቡ ሪፖርቶች/ማዕከላት','Missing reports / centers','long'],rec?.data?.reportsMissing??'')}${field(['centerFindings','የማዕከላት ዋና ግኝቶች','Key findings from centers','long'],rec?.data?.centerFindings??'')}${field(['centerChallenges','የማዕከላት ተግዳሮቶች','Challenges across centers','long'],rec?.data?.centerChallenges??'')}${field(['recommendations','የHQ ክፍሉ ምክረ ሃሳብ','Department recommendations','long'],rec?.data?.recommendations??'')}${extras}</div>`:'';
   return modeSelect+'<input type="hidden" data-field="departmentType" value="'+escape(unit)+'">'+base+(mode==='centers_consolidated'?consolidated:'<div id="v11DeptExtras" class="v11extras">'+extras+'</div>');
@@ -614,6 +614,7 @@ root.addEventListener('change',e=>{
  if(e.target.id==='v11FileScope'){const unit=$('v11FileUnit');if(unit)unit.value=e.target.value==='personal'?my().id:e.target.value==='organization'?'org':'';return;}
  if(e.target.id==='v11DepartmentType'){const group=$('v11DeptExtras');if(group){group.innerHTML=(NEXUS_DEPARTMENT_FIELDS[e.target.value]||[]).map(f=>field(f,editing?.data?.[f[0]]??'')).join('');}return;}
   if(e.target.id==='v11ReportMode'){editing=null;render();return;}
+  if(e.target.id==='v11ReportMode'){editing=null;render();return;}
  if(e.target.id==='v11Kind'){kind=e.target.value;editing=null;render();}else if(e.target.id==='v11Scope'){const x=$('v11ScopeId');if(x)x.value=e.target.value==='personal'?my().id:e.target.value==='hq'?my().department||'':e.target.value==='center'?my().center||'':'org';}});
 root.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;
  withBusy(async()=>{const op=b.dataset.v,id=b.dataset.id;
@@ -646,6 +647,7 @@ root.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)ret
  if(op==='edit'){const obj=records().find(r=>r.id===id);if(!obj)throw Error('missing');if(!obj.actions?.edit)throw Error('forbidden');kind=obj.kind;editing=obj;section='records';render();root.querySelector('#v11form')?.scrollIntoView({block:'start'});return;}
  if(op==='transition'){await transition(id,b.dataset.decision);return;}
  if(op==='export'){exportRecord(id,b.dataset.as);return;}
+  if(op==='exportBatch'){exportBatch(b.dataset.as);return;}
   if(op==='exportBatch'){exportBatch(b.dataset.as);return;}
  if(op==='legacy-export'){exportLegacy(Number(b.dataset.legacy),b.dataset.as);return;}
  if(op==='offlineSignIn'){section='offline';await render();return;}
