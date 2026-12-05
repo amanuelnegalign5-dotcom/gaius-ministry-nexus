@@ -117,7 +117,7 @@ function validate(k,input){
   else out[key]=v;
  }
  if(k==='monthly'&&out.reportMode)check(['center_submission','department_performance','centers_consolidated'].includes(out.reportMode),'reportModeInvalid',400);
- if(k==='monthly'&&out.departmentType)check(['admin-finance','followup','coordination','counseling','support','establishment','media-pr','research','monday-staff'].includes(out.departmentType),'departmentTypeInvalid',400);
+ if(k==='monthly'&&out.departmentType)check(out.departmentType.length<=120,'departmentTypeInvalid',400);
  if(k==='plans6'&&out.start&&out.end)check(out.start<=out.end,'dateInvalid',400);
  return out;
 }
