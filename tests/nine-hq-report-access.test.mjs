@@ -29,7 +29,7 @@ async function fixture(){
  await register(db,'center_leader','Center',{center:'Gerji',department:'Service Coordination'});
  await register(db,'center_department_leader','CenterArts',{center:'Gerji',department:'Arts'});
  await register(db,'hq_staff','OrdinaryStaff',{department:'Media'});
- await register(db,'event_leader','LegacyEvent');
+ await register(db,'event_leader','LegacyEvent',{center:'Gerji'});
  await register(db,'support_leader','InvalidHQ',{center:'Gerji'});
  const boss=await login(db,'Director');
  for(const u of (await state(db,boss)).users.filter(x=>x.role!=='country_director'))
