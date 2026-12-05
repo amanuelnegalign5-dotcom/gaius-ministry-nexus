@@ -173,8 +173,10 @@ new MutationObserver(addPasswordToggles).observe(document.documentElement,{child
    const button=row.querySelector('button');
    if(!input||!button)return;
    const showing=input.type!=='password';
-   button.textContent=showing?words.hide:words.show;
-   button.setAttribute('aria-label',showing?(lang==='en'?'Hide password':'ይለፍ ቃሉን ደብቅ'):(lang==='en'?'Show password':'ይለፍ ቃሉን አሳይ'));
+   const label=showing?words.hide:words.show;
+   if(button.textContent!==label)button.textContent=label;
+   const ariaLabel=showing?(lang==='en'?'Hide password':'ይለፍ ቃሉን ደብቅ'):(lang==='en'?'Show password':'ይለፍ ቃሉን አሳይ');
+   if(button.getAttribute('aria-label')!==ariaLabel)button.setAttribute('aria-label',ariaLabel);
   });
  }
  document.addEventListener('change',event=>{
