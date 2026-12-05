@@ -215,7 +215,7 @@ const roleText={
  service_leader:['የአገልግሎት ቅንጅት ኃላፊ','Service Coordination Department Leader'],counseling_leader:['የምክርና ድጋፍ ክፍል ኃላፊ','Counseling and Support Department Leader'],
  research_leader:['የምርምርና ሥልጠና ኃላፊ','Research and Training Department Leader'],support_leader:['የድጋፍ ክፍል ኃላፊ','Support Department Leader'],establishment_leader:['የማዕከላት ምሥረታ ክፍል ኃላፊ','Centers Establishment Department Leader'],event_leader:['የዝግጅት ክፍል ኃላፊ','Event Department Leader'],
  admin_finance:['የአስተዳደርና ፋይናንስ ክፍል ኃላፊ','Administration and Finance HQ Leader'],monday_leader:['የሰኞ ፕሮግራም ኃላፊ','Monday Staff Program Leader'],
- country_director:['የሀገር ውስጥ ዳይሬክተር','Country Director'],international_director:['ዓለም አቀፍ ዳይሬክተር','International Director'],
+ country_director:['ብሔራዊ ዳይሬክተር','National Director'],international_director:['ዓለም አቀፍ ዳይሬክተር','International Director'],
  international_staff:['ዓለም አቀፍ ሠራተኛ','International Staff'],assisting_staff:['ረዳት ሠራተኛ','Assisting Staff'],prayer_staff:['የጸሎት አገልጋይ','Prayer Staff'],staff:['ሠራተኛ','Staff'],
  center_senior_leader:['የማዕከል ከፍተኛ መሪ','Center Senior Leader'],center_leader:['የማዕከል መሪ','Center Leader'], potential_center_leader:['እጩ የማዕከል መሪ','Potential Center Leader'],
  center_department_leader:['የማዕከል ክፍል መሪ','Center Department Leader'],potential_department_leader:['እጩ የክፍል መሪ','Potential Department Leader'],
