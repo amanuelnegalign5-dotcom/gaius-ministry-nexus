@@ -10,7 +10,6 @@ export const hqDepartmentAliases=Object.freeze({
  media_leader:['Media','Media and Public Relation','Media & PR','media-pr'],
  research_leader:['Research and Training','research'],
  monday_leader:['Monday Staff Program','Monday Staff','monday-staff'],
- event_leader:['Event','Event and Fund-raising Team','Event Department','event']
 });
 const normalizeUnit=v=>String(v??'').trim().toLowerCase();
 export const isNineHQDepartment=department=>Object.values(hqDepartmentAliases).some(
