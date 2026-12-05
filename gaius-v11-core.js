@@ -100,7 +100,7 @@ function canEditRecord(db,u,r,ctx=grantContext(db,u)){
  return canCreate(u,r.kind,r.scopeType,r.scopeId,ctx,false)&&(isDirector(u)||r.ownerId===u.id||r.kind==='centerAttendance'&&r.scopeType==='center'&&sameCenter(u,r.scopeId,ctx)&&centerRosterManager(u));
 }
 function recordActions(db,u,r,ctx){
- const owner=r.ownerId===u.id, personal=r.scopeType==='personal', director=isDirector(u), dedicated=['visits','directorGoals'].includes(r.kind), review=!personal&&r.status==='submitted'&&(director||!owner&&(granted(u,'v11:approve')||ctx.record(r,'approve')));
+ const owner=r.ownerId===u.id, personal=r.scopeType==='personal', director=isDirector(u), dedicated=['visits','directorGoals'].includes(r.kind), departmentCenterSource=r.scopeType==='center'&&r.kind==='monthly'&&hqLeader(u), review=!personal&&r.status==='submitted'&&(director||!owner&&(ctx.record(r,'approve')||!departmentCenterSource&&granted(u,'v11:approve')));
  return {edit:canEditRecord(db,u,r,ctx),submit:!dedicated&&(owner||director&&!personal)&&['draft','revision_requested'].includes(r.status),approve:!dedicated&&review,requestChanges:!dedicated&&(review||centerCanReview(u,sameCenter(u,r.scopeId,ctx)&&r.scopeType==='center'?{...r,scopeId:u.center}:r)),revise:!dedicated&&r.status==='approved'&&(owner||director&&!personal),archive:(owner||director&&!personal)&&['draft','approved','rejected','revision_requested'].includes(r.status)};
 }
 function validate(k,input){
