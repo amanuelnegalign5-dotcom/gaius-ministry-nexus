@@ -138,7 +138,7 @@ function save(db,u,p){
  }else check(canCreate(u,kind,scopeType,scopeId,ctx),'forbidden');
  const data=validate(kind,p.data||{});
  if(kind==='monthly'&&scopeType==='hq'&&!isDirector(u)){check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');data.departmentType=u.department;data.reportMode=data.reportMode||'department_performance';}
- if(kind==='monthly'&&scopeType==='center'){check(!!data.departmentType,'departmentTypeRequired',400);data.reportMode='center_submission';}
+ if(kind==='monthly'&&scopeType==='center'&&data.departmentType)data.reportMode='center_submission';
  // A center department cannot label or publish reports for a different department.
  if(!isDirector(u)&&scopeType==='center'&&u.role==='center_department_leader'&&kind==='monthly'){
   check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');
