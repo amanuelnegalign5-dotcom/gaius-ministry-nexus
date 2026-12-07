@@ -771,7 +771,7 @@ document.addEventListener('change',e=>{if(!e.target.matches('.accessEditor [data
 function renderAdmin(){
  const me=current();if(!permit(me,'manage_users')){$('adminUsers').replaceChildren();$('queue').replaceChildren();$('auditList').replaceChildren();return;}
  const us=view.users,q=val('userSearch').toLowerCase(),filter=val('userFilter');
- const roles=Object.keys(roleDepartments).filter(r=>full(me)||!directors.includes(r));
+ const roles=Object.keys(roleDepartments).filter(r=>!directors.includes(r));
  selectOptions('addRole',roles.map(r=>[r,role(r)]),roles[0]);assignment('addRole','addDept');
  $('userCounts').textContent=['pending','active','removed'].map(s=>t(s)+' '+us.filter(u=>stateOf(u)===s).length).join(' · ');
  const list=us.filter(u=>(!filter||stateOf(u)===filter)&&(!q||[u.name,u.username].some(v=>(v||'').toLowerCase().includes(q)))).sort((a,b)=>Number(stateOf(b)==='pending')-Number(stateOf(a)==='pending'));
