@@ -1,0 +1,31 @@
+name: Validate GAIUS Nexus pull requests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run regression tests
+        run: npm test
+      - name: Verify JavaScript syntax
+        run: |
+          node --check gaius-director-policy.js
+          node --check gaius-core.js
+          node --check gaius-v11-core.js
+          node --check gaius-app.js
+          node --check gaius-v11-ui.js
+          node --check gaius-governance-service.js
+          node --check gaius-grant-bridge.js
+          node --check gaius-offline-vault.js
