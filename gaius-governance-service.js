@@ -154,7 +154,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   check(director(u));const recipient=db.one('users',str(p.recipientId));check(hq(recipient),'recipientInvalid',400);
   const type=str(p.type),scope=str(p.scope),startsAt=p.startsAt||null,endsAt=p.endsAt||null;
   check(['permission','delegation'].includes(type)&&(['organization','country','international'].includes(scope)||centers().some(c=>c.id===scope)),'scopeInvalid',400);
-  if(nationalDirector(u))check(scope==='country'||centers().some(c=>c.id===scope&&isEthiopia(c.country)),'forbidden',403);
+  if(nationalDirector(u))check(scope==='country'||scope==='organization'&&roleClass(recipient)!=='center'||centers().some(c=>c.id===scope&&isEthiopia(c.country||'ET')),'forbidden',403);
   check(grantTypesFor(recipient).includes(type),'grantTypeInvalid',400);
   check(classifiedGrant(recipient,p.modules,p.actions),'permissionsInvalid',400);
   if(roleClass(recipient)==='center')check(!!resolveCenter(recipient)&&scope===resolveCenter(recipient).id,'scopeInvalid',400);
