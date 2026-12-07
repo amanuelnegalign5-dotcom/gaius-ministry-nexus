@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isRecordInNationalScope,publicDirectorProfile,isEthiopianUserInDb} from '../gaius-director-policy.js';
 import {canManage} from '../gaius-core.js';
-import {canRead,canReadFile,canUploadFile,approveFile,v11State} from '../gaius-v11-core.js';
+import {canReadFile,canUploadFile,approveFile,v11State} from '../gaius-v11-core.js';
 import {offlineSnapshot} from '../gaius-offline-vault.js';
 
 const main={id:'main',name:'Main Director',role:'international_director',accountStatus:'active'};
@@ -23,7 +23,11 @@ const db=fakeDb({
   users:[main,national,etStaff,brStaff],
   v11_records:[
     {id:'center-et',kind:'centers',status:'approved',data:{name:'Addis Center',country:'ET'}},
-    {id:'center-br',kind:'centers',status:'approved',data:{name:'Rio Center',country:'BR'}}
+    {id:'center-br',kind:'centers',status:'approved',data:{name:'Rio Center',country:'BR'}},
+    {id:'main-private',kind:'directorGoals',scopeType:'personal',scopeId:'main',ownerId:'main',status:'draft',data:{}},
+    {id:'national-private',kind:'directorGoals',scopeType:'personal',scopeId:'national',ownerId:'national',status:'draft',data:{}},
+    {id:'et-work',kind:'monthly',scopeType:'country',scopeId:'ET',ownerId:'national',status:'submitted',data:{}},
+    {id:'br-work',kind:'monthly',scopeType:'country',scopeId:'BR',ownerId:'main',status:'submitted',data:{}}
   ],
   governance_records:[],
   governance_grants:[],
@@ -62,12 +66,15 @@ test('director account administration respects hierarchy and country',()=>{
 });
 
 test('V11 personal records and personal files are owner-only between directors',()=>{
-  const mainPrivate={id:'main-private',kind:'directorGoals',scopeType:'personal',scopeId:'main',ownerId:'main',status:'draft',data:{}};
-  const nationalPrivate={id:'national-private',kind:'directorGoals',scopeType:'personal',scopeId:'national',ownerId:'national',status:'draft',data:{}};
-  assert.equal(canRead(main,mainPrivate,db),true);
-  assert.equal(canRead(main,nationalPrivate,db),false);
-  assert.equal(canRead(national,nationalPrivate,db),true);
-  assert.equal(canRead(national,mainPrivate,db),false);
+  const mainRows=v11State(db,main).v11.records.map(r=>r.id);
+  const nationalRows=v11State(db,national).v11.records.map(r=>r.id);
+  assert.ok(mainRows.includes('main-private'));
+  assert.ok(!mainRows.includes('national-private'));
+  assert.ok(nationalRows.includes('national-private'));
+  assert.ok(!nationalRows.includes('main-private'));
+  assert.ok(mainRows.includes('br-work'));
+  assert.ok(nationalRows.includes('et-work'));
+  assert.ok(!nationalRows.includes('br-work'));
   assert.equal(canReadFile(main,{id:'f1',ownerId:'national',scopeType:'personal',status:'approved'},db),false);
   assert.equal(canReadFile(national,{id:'f2',ownerId:'main',scopeType:'personal',status:'approved'},db),false);
   assert.equal(canReadFile(main,{id:'f3',ownerId:'main',scopeType:'personal',status:'approved'},db),true);
