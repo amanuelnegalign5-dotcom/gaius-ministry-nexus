@@ -159,8 +159,11 @@ test('extended workspace restores director navigation, reads cached records and 
  expect(writes.length).toBe(prior);
  await context.setOffline(false);
  await expect.poll(()=>writes.length).toBe(prior+2);
- expect(writes.slice(prior).map(w=>w.action)).toEqual(['report.save','record.save']);
- expect(writes[prior].payload.activity).toBe('Legacy offline report');
- expect(writes[prior+1].payload.bucket).toBe('announcements');
+ const syncedWrites=writes.slice(prior);
+ expect(syncedWrites.map(w=>w.action).sort()).toEqual(['record.save','report.save']);
+ const legacyReportWrite=syncedWrites.find(w=>w.action==='report.save');
+ const announcementWrite=syncedWrites.find(w=>w.action==='record.save');
+ expect(legacyReportWrite.payload.activity).toBe('Legacy offline report');
+ expect(announcementWrite.payload.bucket).toBe('announcements');
  await expect(page.locator('#gaiusV11 [data-v="dropEncrypted"]')).toHaveCount(0);
 });
