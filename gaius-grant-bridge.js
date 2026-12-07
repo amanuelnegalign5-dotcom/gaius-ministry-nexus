@@ -14,7 +14,7 @@ export function grantContext(db,u,now=Date.now()){
  const grants=eligibleGrantRecipient(u)?db.all('governance_grants').filter(g=>{
   if(g.recipientId!==u.id||!classifiedGrant(u,g.modules,g.actions)||g.status!=='active'||g.revokedAt||!['permission','delegation'].includes(g.type))return false;
   const issuer=db.one('users',g.issuerId);if(!active(issuer)||!directors.includes(issuer.role))return false;
-  if(issuer.role==='country_director'&&(g.scope==='organization'||g.scope==='international'||(g.scope!=='country'&&!centers.some(c=>c.id===g.scope&&isEthiopia(c.country||'ET')))))return false;
+  if(issuer.role==='country_director'&&(g.scope==='international'||(g.scope!=='country'&&g.scope!=='organization'&&!centers.some(c=>c.id===g.scope&&isEthiopia(c.country||'ET')))))return false;
   if(g.type==='delegation'&&(!g.startsAt||!g.endsAt))return false;
   if(g.startsAt&&!(Date.parse(g.startsAt)<=now)||g.endsAt&&!(now<Date.parse(g.endsAt)))return false;
   return roleClass(u)!=='center'||!!own&&g.scope===own.id;
@@ -22,7 +22,17 @@ export function grantContext(db,u,now=Date.now()){
  const allows=(module,action,{centerId='',region='',scopeType='organization'}={})=>{
   if(!module||scopeType==='personal')return false;
   if(roleClass(u)==='center'&&(!own||centerId!==own.id||scopeType==='hq'))return false;
-  return grants.some(g=>g.modules.includes(module)&&g.actions.includes(action)&&(g.scope==='organization'||!!centerId&&g.scope===centerId||!!region&&g.scope===region));
+  return grants.some(g=>{
+   if(!g.modules.includes(module)||!g.actions.includes(action))return false;
+   const issuer=db.one('users',g.issuerId);
+   const organizationScope=g.scope==='organization'&&(
+    issuer?.role!=='country_director'||
+    scopeType==='hq'||
+    scopeType==='organization'&&region!=='international'||
+    scopeType==='center'&&!!centerId&&centers.some(c=>c.id===centerId&&isEthiopia(c.country||'ET'))
+   );
+   return organizationScope||!!centerId&&g.scope===centerId||!!region&&g.scope===region;
+  });
  };
  const record=(r,action)=>{
   if(!r||!['center','hq','organization','country'].includes(r.scopeType))return false;
