@@ -459,7 +459,7 @@ function command(db,u,a,d,verifier,hashes){
   }
   if(a.startsWith('account.'))return manageAccount(db,u,a,d,verifier,hashes);
   if(a==='profile.save'){
-    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id,'forbidden');fresh(target,d.version);
+    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id||(!isDirectorRole(target)&&canManage(u,target)),'forbidden');fresh(target,d.version);
     const revised=profileData(d,target);
     if(target.id===u.id){need(revised.center===target.center,'centerChangeRequiresAdmin',403);}
     need(String(revised.email||'').trim().toLowerCase()===String(target.email||'').trim().toLowerCase(),'emailChangeVerification',400);
