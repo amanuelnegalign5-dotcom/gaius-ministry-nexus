@@ -363,7 +363,7 @@ export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
  if(db&&!ctx)ctx=grantContext(db,u);
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
  if(scopeType==='personal')return scopeId===u.id&&(isDirector(u)||legacyPermission(u,'v11:upload_file'));
- if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId);
+ if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||!!db&&(ctx||grantContext(db,u)).record({kind:'documents',scopeType,scopeId,status:'draft'},'create');
  if(isDirector(u))return true;
  if(isCenterAccount(u)&&scopeType!=='center')return false;
  if(db&&(ctx||grantContext(db,u)).record({kind:'documents',scopeType,scopeId,status:'draft'},'create'))return true;
