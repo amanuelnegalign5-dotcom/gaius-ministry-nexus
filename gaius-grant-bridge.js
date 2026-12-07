@@ -14,7 +14,7 @@ export function grantContext(db,u,now=Date.now()){
  const grants=eligibleGrantRecipient(u)?db.all('governance_grants').filter(g=>{
   if(g.recipientId!==u.id||!classifiedGrant(u,g.modules,g.actions)||g.status!=='active'||g.revokedAt||!['permission','delegation'].includes(g.type))return false;
   const issuer=db.one('users',g.issuerId);if(!active(issuer)||!directors.includes(issuer.role))return false;
-  if(issuer.role==='country_director'&&(g.scope==='organization'||g.scope==='international'||(g.scope!=='country'&&!centers.some(c=>c.id===g.scope&&isEthiopia(c.country)))))return false;
+  if(issuer.role==='country_director'&&(g.scope==='organization'||g.scope==='international'||(g.scope!=='country'&&!centers.some(c=>c.id===g.scope&&isEthiopia(c.country||'ET')))))return false;
   if(g.type==='delegation'&&(!g.startsAt||!g.endsAt))return false;
   if(g.startsAt&&!(Date.parse(g.startsAt)<=now)||g.endsAt&&!(now<Date.parse(g.endsAt)))return false;
   return roleClass(u)!=='center'||!!own&&g.scope===own.id;
