@@ -145,6 +145,8 @@ function save(db,u,p){
   check(canEditRecord(db,u,old,ctx),'forbidden');
  }else check(canCreate(u,kind,scopeType,scopeId,ctx),'forbidden');
  const data=validate(kind,p.data||{});
+ // Newly created organization-level Main Director records are global, not silently national.
+ if(isMainDirector(u)&&scopeType==='organization'&&!data.country&&!data.region)data.region='international';
  if(kind==='centers'){
   data.country=String(data.country||'ET').trim().toUpperCase();
   check(/^[A-Z]{2}$/.test(data.country),'countryInvalid',400);
@@ -374,7 +376,9 @@ export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
 }
 function canReviewFile(db,u,f,ctx=grantContext(db,u)){
  if(!active(u)||f.status==='removed')return false;
- if(isDirector(u))return true;
+ if(isMainDirector(u))return true;
+ if(isNationalDirector(u)&&!isRecordInNationalScope(u,{...f,kind:'documents',data:f.data||{}},db))return false;
+ if(isNationalDirector(u))return f.scopeType!=='personal'&&canReadFile(u,f,db,ctx);
  if(f.ownerId===u.id||f.scopeType==='personal'||!canReadFile(u,f,db,ctx))return false;
  return granted(u,'v11:approve')||ctx.record({kind:'documents',scopeType:f.scopeType,scopeId:f.scopeId,status:f.status==='pending'?'submitted':f.status},'approve');
 }
