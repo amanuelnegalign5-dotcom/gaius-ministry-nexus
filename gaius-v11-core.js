@@ -344,7 +344,12 @@ export function canReadFile(u,f,db=null,ctx=null){
  if(!active(u)||f.status==='removed')return false;
  if(db&&!ctx)ctx=grantContext(db,u);
  // Personal files are owner-only, including between the two Director accounts.
- if(f.scopeType==='personal')return f.ownerId===u.id;
+ if(f.scopeType==='personal'){
+  if(f.ownerId===u.id)return true;
+  const owner=db?.one?.('users',f.ownerId);
+  if(owner&&isDirectorRole(owner))return false; // Director personal files never cross the director boundary.
+  return f.status==='approved'&&(f.allowedUserIds||[]).includes(u.id);
+ }
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,{...f,kind:'documents',data:f.data||{}},db))return false;
  if(isCenterAccount(u)&&(f.scopeType==='hq'||f.scopeType==='center'&&!sameCenter(u,f.scopeId,ctx)))return false;
  if(isDirector(u))return true;
