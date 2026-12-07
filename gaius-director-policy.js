@@ -60,6 +60,7 @@ export function centerCountry(center){
 }
 
 export function recordCountry(record,db){
+  if(record?.scopeType==='country'&&record?.scopeId)return countryCode(record.scopeId);
   const explicit=record?.data?.country || record?.country ||
     record?.data?.address?.country || record?.address?.country ||
     record?.data?.countryCode || record?.countryCode;
