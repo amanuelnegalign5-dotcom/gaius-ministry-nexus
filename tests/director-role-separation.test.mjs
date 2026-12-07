@@ -77,6 +77,8 @@ test('V11 personal records and personal files are owner-only between directors',
   assert.ok(!nationalRows.includes('br-work'));
   assert.equal(canReadFile(main,{id:'f1',ownerId:'national',scopeType:'personal',status:'approved'},db),false);
   assert.equal(canReadFile(national,{id:'f2',ownerId:'main',scopeType:'personal',status:'approved'},db),false);
+  assert.equal(canReadFile(main,{id:'f4',ownerId:'national',scopeType:'personal',status:'approved',allowedUserIds:['main']},db),false);
+  assert.equal(canReadFile(national,{id:'f5',ownerId:'main',scopeType:'personal',status:'approved',allowedUserIds:['national']},db),false);
   assert.equal(canReadFile(main,{id:'f3',ownerId:'main',scopeType:'personal',status:'approved'},db),true);
 });
 
