@@ -2,7 +2,7 @@ import {grantContext} from './gaius-grant-bridge.js';
 import {OFFLINE_POLICY_DEFAULTS,validOfflinePolicy,offlineLease} from './gaius-report-policy.js';
 // Shared domain rules for the v10 workspace, updated to v11.
 import {v11Command,v11State,approveFile} from './gaius-v11-core.js';
-import {isMainDirector,isNationalDirector,isEthiopianUser,isRecordInNationalScope,publicDirectorProfile} from './gaius-director-policy.js';
+import {isMainDirector,isNationalDirector,isEthiopianUser,isEthiopianUserInDb,isRecordInNationalScope,publicDirectorProfile} from './gaius-director-policy.js';
 import {isHQReporter,isNineHQDepartment,isDirectorRole,classifiedPermissions,legacyPermission,eligibleDelegate,isCenterAccount,CENTER_PERMISSION_KEYS} from './gaius-report-policy.js';
 export const roleDepartments = {
   media_leader:'Media', followup_leader:'Follow-up', service_leader:'Service Coordination',
@@ -112,13 +112,13 @@ function profileData(data,previous={},complete=false){
 }
 function consent(data){required(Array.isArray(data.accepted) && data.accepted.length===12 && data.accepted.every(v=>v===true),'consentRequired');}
 function privileged(u){return directors.includes(u.role)||u.fullAdmin===true||!!u.adminPermissions?.length;}
-export function canManage(actor,target){
+export function canManage(actor,target,db=null){
  if(!permit(actor,'manage_users')||!target||target.id===actor.id)return false;
  // Director accounts are identity-isolated: neither director can inspect or administer
  // the other director's private account through the ordinary user-management API.
  if(isDirectorRole(target))return false;
  if(isMainDirector(actor))return true; // Global main director manages all non-director accounts.
- if(isNationalDirector(actor))return isEthiopianUser(target); // National scope only.
+ if(isNationalDirector(actor))return isEthiopianUserInDb(target,db); // National scope only.
  if(full(actor))return true;
  if(privileged(target))return false;
  if(actor.center)return !!target.center&&sameUnit(actor.center,target.center);
@@ -247,11 +247,11 @@ function manageAccount(db,actor,action,data,secret,hashes){
   if(action==='account.add'){
     const u=timestampUser(data,secret); required(u.name,'required');uniqueName(db,u.username);
     need(!directors.includes(u.role),'directorUseTransfer');validateCenterAssignment(u);
-    if(!full(actor))need(canManage(actor,u),'forbidden');
+    if(!full(actor))need(canManage(actor,u,db),'forbidden');
     Object.assign(u,{accountStatus:'active',onboarding:true,createdBy:actor.id,approvedBy:actor.id,approvedAt:now()});
     put(db,'users',u);audit(db,actor,action,u.id);return {id:u.id};
   }
-  const u=exists(db.one('users',data.id));need(canManage(actor,u));fresh(u,data.version);
+  const u=exists(db.one('users',data.id));need(canManage(actor,u,db));fresh(u,data.version);
   if(action==='account.purge')return permanentlyEraseAccount(db,actor,u,data,hashes);
   const next={...u},status=stateOf(u);
   switch(action){
@@ -393,16 +393,16 @@ function visibleState(db,u){
     (r.userId===u.id || directors.includes(u.role) || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
   const reportIds=new Set([...(seesReports(u)?sourceIds:[]),...reports.map(r=>r.id)]),planIds=new Set(plans.map(r=>r.id));
   const visiblePeople=isMainDirector(u)?members:
-    isNationalDirector(u)?members.filter(x=>x.id===u.id||x.role==='international_director'||isEthiopianUser(x)):
+    isNationalDirector(u)?members.filter(x=>x.id===u.id||x.role==='international_director'||isEthiopianUserInDb(x,db)):
     u.center?members.filter(x=>x.id===u.id||x.center===u.center||directors.includes(x.role)):
     u.department?members.filter(x=>x.id===u.id||(!x.center&&x.department===u.department)||directors.includes(x.role)):
     members.filter(x=>x.id===u.id||directors.includes(x.role));
   const safeDirectory=visiblePeople.map(x=>isDirectorRole(x)&&x.id!==u.id?publicDirectorProfile(x):directoryUser(x));
   const offlinePolicy=db.one('system','offline-policy')||{values:OFFLINE_POLICY_DEFAULTS,_v:0};
   const lease=offlineLease(u,offlinePolicy.values,grantContext(db,u).grants);
-  const visibleUsers=admin?all.filter(x=>x.id===u.id||canManage(u,x)||(isMainDirector(u)&&isDirectorRole(x))):[];
+  const visibleUsers=admin?all.filter(x=>x.id===u.id||canManage(u,x,db)||(isMainDirector(u)&&isDirectorRole(x))):[];
   const usersForAdmin=visibleUsers.map(x=>isDirectorRole(x)&&x.id!==u.id?publicDirectorProfile(x):privateUser(x));
-  const former=full(u)?all.filter(x=>stateOf(x)==='removed'&&(isMainDirector(u)||x.role!=='international_director'&&isEthiopianUser(x))).map(x=>({id:x.id,name:x.name})):[];
+  const former=full(u)?all.filter(x=>stateOf(x)==='removed'&&(isMainDirector(u)||x.role!=='international_director'&&isEthiopianUserInDb(x,db))).map(x=>({id:x.id,name:x.name})):[];
   const visibleDocuments=db.all('documents').filter(r=>{
     if(r.ownerId===u.id)return true;
     const owner=db.one('users',r.ownerId||r.createdBy);
@@ -456,7 +456,7 @@ function command(db,u,a,d,verifier,hashes){
   }
   if(a.startsWith('account.'))return manageAccount(db,u,a,d,verifier,hashes);
   if(a==='profile.save'){
-    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id||(!isDirectorRole(target)&&canManage(u,target)),'forbidden');fresh(target,d.version);
+    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id||(!isDirectorRole(target)&&canManage(u,target,db)),'forbidden');fresh(target,d.version);
     const revised=profileData(d,target);
     if(target.id===u.id){need(revised.center===target.center,'centerChangeRequiresAdmin',403);}
     need(String(revised.email||'').trim().toLowerCase()===String(target.email||'').trim().toLowerCase(),'emailChangeVerification',400);
