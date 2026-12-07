@@ -75,6 +75,7 @@ function canRead(u,r,db,ctx=null){
 }
 function canCreate(u,k,scopeType,scopeId,ctx=null,allowGrant=true){
  if(!active(u)||!V11_KINDS[k])return false;
+ if(isNationalDirector(u)&&scopeType==='organization')return false;
  if(V11_KINDS[k].personalOnly)return isDirector(u)&&scopeType==='personal'&&scopeId===u.id;
  if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||allowGrant&&!!ctx&&ctx.record({kind:k,scopeType,scopeId,status:'draft'},'create');
  if(scopeType==='personal'){
@@ -364,6 +365,7 @@ export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
  if(!active(u)||!validScope(scopeType))return false;
  if(db&&!ctx)ctx=grantContext(db,u);
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
+ if(isNationalDirector(u)&&scopeType==='organization')return false;
  if(scopeType==='personal')return scopeId===u.id&&(isDirector(u)||legacyPermission(u,'v11:upload_file'));
  if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||!!db&&(ctx||grantContext(db,u)).record({kind:'documents',scopeType,scopeId,status:'draft'},'create');
  if(isDirector(u))return true;
