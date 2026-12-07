@@ -37,6 +37,14 @@ export function isEthiopianUser(user){
   return code==='ET';
 }
 
+export function isEthiopianUserInDb(user,db){
+  if(user?.center){
+    const center=findCenterRecord(db,user.center);
+    if(center)return centerCountry(center)==='ET';
+  }
+  return isEthiopianUser(user);
+}
+
 function centerMatches(record,key){
   if(!record||!key)return false;
   return [record.id,record.name,record.data?.name,
