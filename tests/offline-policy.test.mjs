@@ -17,9 +17,10 @@ test('role and data ceiling, timed grant cap, and disabled policy',()=>{
 });
 class DB{constructor(){this.m=new Map()}all(b){return [...(this.m.get(b)||new Map()).values()]}one(b,id){return this.m.get(b)?.get(id)||null}put(b,r){if(!this.m.has(b))this.m.set(b,new Map());this.m.get(b).set(r.id,r)}drop(b,id){this.m.get(b)?.delete(id)}atomic(fn){return fn()}}
 test('only real directors can configure policy, with audit and optimistic version',async()=>{
- const db=new DB();db.put('users',{id:'d',role:'country_director',name:'Director'});db.put('users',{id:'c',role:'center_leader',center:'Gerji',name:'Center',fullAdmin:true,adminPermissions:['manage_users']});
+ const db=new DB();db.put('users',{id:'d',role:'international_director',name:'Main Director'});db.put('users',{id:'n',role:'country_director',name:'National Director'});db.put('users',{id:'c',role:'center_leader',center:'Gerji',name:'Center',fullAdmin:true,adminPermissions:['manage_users']});
  const save=(id,values,version)=>handle(db,'command',{action:'offline.policy.save',payload:{values,version},requestId:crypto.randomUUID()},{local:true,legacyId:id});
  await assert.rejects(save('c',OFFLINE_POLICY_DEFAULTS,0),/forbidden/);
+ await assert.rejects(save('n',OFFLINE_POLICY_DEFAULTS,0),/forbidden/);
  await assert.rejects(save('d',{...OFFLINE_POLICY_DEFAULTS,attendance:30},0),/offlinePolicyInvalid/);
  await save('d',{...OFFLINE_POLICY_DEFAULTS,center:7},0);
  assert.equal(db.one('system','offline-policy').values.center,7);assert.equal(db.all('audit').length,1);

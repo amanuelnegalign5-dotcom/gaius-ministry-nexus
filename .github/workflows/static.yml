@@ -3,6 +3,8 @@ name: Deploy Gaius Nexus to Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,7 @@ jobs:
         run: npm test
       - name: Verify JavaScript syntax
         run: |
+          node --check gaius-director-policy.js
           node --check gaius-core.js
           node --check gaius-v11-core.js
           node --check gaius-app.js
@@ -39,6 +42,7 @@ jobs:
           node --check gaius-worker.js
 
   deploy-backend:
+    if: github.event_name != 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -69,6 +73,7 @@ jobs:
           node -e 'const b=JSON.parse(require("fs").readFileSync("/tmp/info-body","utf8"));if(typeof b.bootstrap!=="boolean")throw Error("Unexpected live API response");console.log("Live API /info verified")'
 
   build:
+    if: github.event_name != 'pull_request'
     needs: deploy-backend
     runs-on: ubuntu-latest
     steps:
@@ -85,7 +90,7 @@ jobs:
           mkdir -p site/icons
           files=(
             index.html manifest.webmanifest sw.js
-            gaius-config.js gaius-offline-vault.js gaius-appearance-help.js gaius-app.js gaius-store.js gaius-core.js gaius-report-policy.js
+            gaius-config.js gaius-offline-vault.js gaius-appearance-help.js gaius-app.js gaius-store.js gaius-core.js gaius-report-policy.js gaius-director-policy.js
             gaius-v11-core.js gaius-v11-model.js gaius-v11-ui.js gaius-grant-bridge.js
             gaius-governance-ui.js gaius-department-charters.js
             gaius-v11-export.js gaius-nexus-analytics.js gaius-v11.css gaius-brand.css
@@ -118,6 +123,7 @@ jobs:
           path: site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

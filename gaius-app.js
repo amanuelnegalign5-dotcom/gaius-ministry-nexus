@@ -749,7 +749,7 @@ on('changePassword',async()=>{
  await mutate('password.change',{currentPassword:val('currentPassword'),password:val('newPassword')},()=>{for(const id of ['currentPassword','newPassword','newPassword2'])set(id,'');});
 });
 function permanentDeleteEditor(u){
- if(!full(current()))return '';
+ if(!full(current())||directors.includes(u.role))return '';
  const countReports=view.reports.filter(r=>r.userId===u.id).length;
  const countPlans=view.plans.filter(r=>r.userId===u.id).length;
  return `<details class="permanentDeleteEditor"><summary>⚠ ${h(t('permanentDelete'))}</summary>
@@ -762,8 +762,8 @@ function permanentDeleteEditor(u){
   <div class="actions">${button('account.purge','permanentDeleteConfirm',{},'btn danger')}</div></details>`;
 }
 function userAccessEditor(u){
- if(!full(current())||stateOf(u)!=='active')return '';
- return `<details class="accessEditor"><summary>${h(t('permissions'))}</summary><label>${h(t('role'))}<select data-role>${options(Object.keys(roleDepartments).map(k=>[k,role(k)]),u.role)}</select></label><label>${h(t('department'))}<select data-department>${options(Object.keys(departments).map(k=>[k,dept(k)]),u.department)}</select></label>
+ if(!full(current())||stateOf(u)!=='active'||directors.includes(u.role))return '';
+ return `<details class="accessEditor"><summary>${h(t('permissions'))}</summary><label>${h(t('role'))}<select data-role>${options(Object.keys(roleDepartments).filter(k=>!directors.includes(k)).map(k=>[k,role(k)]),u.role)}</select></label><label>${h(t('department'))}<select data-department>${options(Object.keys(departments).map(k=>[k,dept(k)]),u.department)}</select></label>
  <label>Center / ማዕከል<input data-center value="${h(u.center||'')}" placeholder="Center"></label>
  <input type="checkbox" data-full hidden ${directors.includes(u.role)?'checked':''}><p data-permission-class>${h(roleClass(u))}</p><div class="actions" data-role-permissions>${classifiedPermissions(u).map(p=>`<label class="perm pill"><input type="checkbox" data-permission="${p}" ${(u.adminPermissions||[]).includes(p)?'checked':''}>${h(t(p))}</label>`).join('')}</div><p class="muted">${isCenterAccount(u)?(lang==='am'?'መደበኛ የማዕከል ኃላፊነቶች በሚናው ይቀጥላሉ። እዚህ የሚመረጡት ተጨማሪ የራስ ማዕከል ፈቃዶች ናቸው።':'Base center responsibilities remain assigned by role. These are additional own-center permissions.'):(lang==='am'?'ፈቃድ ውክልና አይደለም።':'Permission is not delegation.')}</p><div class="actions">${button('access','save')}${eligibleGrantRecipient(u)?`<button type="button" class="btn ghost" data-action="open-delegation">${isCenterAccount(u)?(lang==='am'?'የማዕከል ፈቃድ ስጥ':'Grant center permission'):(lang==='am'?'ፈቃድ / ውክልና ስጥ':'Grant permission / delegation')}</button>`:''}</div></details>`;
 }
@@ -771,16 +771,17 @@ document.addEventListener('change',e=>{if(!e.target.matches('.accessEditor [data
 function renderAdmin(){
  const me=current();if(!permit(me,'manage_users')){$('adminUsers').replaceChildren();$('queue').replaceChildren();$('auditList').replaceChildren();return;}
  const us=view.users,q=val('userSearch').toLowerCase(),filter=val('userFilter');
- const roles=Object.keys(roleDepartments).filter(r=>full(me)||!directors.includes(r));
+ const roles=Object.keys(roleDepartments).filter(r=>!directors.includes(r));
  selectOptions('addRole',roles.map(r=>[r,role(r)]),roles[0]);assignment('addRole','addDept');
  $('userCounts').textContent=['pending','active','removed'].map(s=>t(s)+' '+us.filter(u=>stateOf(u)===s).length).join(' · ');
  const list=us.filter(u=>(!filter||stateOf(u)===filter)&&(!q||[u.name,u.username].some(v=>(v||'').toLowerCase().includes(q)))).sort((a,b)=>Number(stateOf(b)==='pending')-Number(stateOf(a)==='pending'));
  $('adminUsers').innerHTML=list.map(u=>{
-  const status=stateOf(u),manage=canManage(me,u),labels=[classifiedPermissions(u).some(p=>(u.adminPermissions||[]).includes(p))?t('limited'):'',u.onboarding?t('onboardingTag'):''].filter(Boolean);
-  return `<article class="item userItem" data-id="${h(u.id)}" data-version="${version(u)}"><div class="top"><div><b>${h(u.name)}</b> <span class="muted">@${h(u.username)}</span><div class="muted">${h(role(u.role))} · ${h(labels.join(' · '))}</div></div>${badge(status)}</div>
-  <div class="actions">${manage&&status==='pending'?button('account.approve','approve',{},'btn'):''}${manage&&status!=='removed'?button('account.remove','removeUser'):''}${manage&&status==='removed'?button('account.restore','restore'):''}${full(me)&&status==='active'?button('edit-profile','editProfile'):''}</div>
-  <details><summary>${h(t('profile'))}</summary>${fields([...profileKeys.filter(k=>k!=='name').map(k=>[k,u[k]]),...addrKeys.map(k=>[k,u.address?.[k]])])}</details>
-  ${userAccessEditor(u)}${full(me)?permanentDeleteEditor(u):''}${manage&&status==='active'&&me.id!==u.id?`<details><summary>${h(t('resetPassword'))}</summary><label>${h(t('tempPassword'))}<input data-reset type="password" autocomplete="new-password"></label>${button('reset','save')}</details>`:''}</article>`;
+  const status=stateOf(u),manage=canManage(me,u),directorAccount=directors.includes(u.role),counterpart=directorAccount&&u.id!==me.id,labels=[classifiedPermissions(u).some(p=>(u.adminPermissions||[]).includes(p))?t('limited'):'',u.onboarding?t('onboardingTag'):''].filter(Boolean);
+  const profilePanel=counterpart?`<details><summary>${h(t('profile'))}</summary><p class="muted">${h(lang==='am'?'የዳይሬክተሩ የግል መረጃ በግላዊነት ደንብ የተጠበቀ ነው። የሥራ ሚናውና የህዝብ መረጃው ብቻ ይታያል።':'This director’s private profile is protected. Only public role information is available here.')}</p></details>`:`<details><summary>${h(t('profile'))}</summary>${fields([...profileKeys.filter(k=>k!=='name').map(k=>[k,u[k]]),...addrKeys.map(k=>[k,u.address?.[k]])])}</details>`;
+  return `<article class="item userItem" data-id="${h(u.id)}" data-version="${version(u)}"><div class="top"><div><b>${h(u.name)}</b> <span class="muted">${counterpart?'': '@'+h(u.username)}</span><div class="muted">${h(role(u.role))} · ${h(labels.join(' · '))}</div></div>${badge(status)}</div>
+  <div class="actions">${manage&&status==='pending'?button('account.approve','approve',{},'btn'):''}${manage&&status!=='removed'?button('account.remove','removeUser'):''}${manage&&status==='removed'?button('account.restore','restore'):''}${full(me)&&status==='active'&&!directorAccount?button('edit-profile','editProfile'):''}</div>
+  ${profilePanel}
+  ${userAccessEditor(u)}${full(me)&&!directorAccount?permanentDeleteEditor(u):''}${manage&&status==='active'&&me.id!==u.id?`<details><summary>${h(t('resetPassword'))}</summary><label>${h(t('tempPassword'))}<input data-reset type="password" autocomplete="new-password"></label>${button('reset','save')}</details>`:''}</article>`;
  }).join('')||empty();
  selectOptions('successorUser',[]);$('transferAdmin').closest('.card').classList.add('hide');
  vis('exportData',full(me));document.querySelectorAll('.fullAdminOnly').forEach(el=>vis(el,full(me)));vis($('transferAdmin').closest('.card'),false);

@@ -2,6 +2,7 @@ import {grantContext} from './gaius-grant-bridge.js';
 import {OFFLINE_POLICY_DEFAULTS,validOfflinePolicy,offlineLease} from './gaius-report-policy.js';
 // Shared domain rules for the v10 workspace, updated to v11.
 import {v11Command,v11State,approveFile} from './gaius-v11-core.js';
+import {isMainDirector,isNationalDirector,isEthiopianUser,isEthiopianUserInDb,isRecordInNationalScope,publicDirectorProfile} from './gaius-director-policy.js';
 import {isHQReporter,isNineHQDepartment,isDirectorRole,classifiedPermissions,legacyPermission,eligibleDelegate,isCenterAccount,CENTER_PERMISSION_KEYS} from './gaius-report-policy.js';
 export const roleDepartments = {
   media_leader:'Media', followup_leader:'Follow-up', service_leader:'Service Coordination',
@@ -30,8 +31,10 @@ export const seesReports = u => !!u && stateOf(u)==='active' &&
 export const writesReports = u => seesReports(u);
 const normalizeUnit=v=>String(v??'').trim().toLowerCase();
 const sameUnit=(a,b)=>!!normalizeUnit(a)&&normalizeUnit(a)===normalizeUnit(b);
-function canSeeLegacyItem(u,r,kind){
+function canSeeLegacyItem(u,r,kind,db){
  if(stateOf(u)!=='active')return false;
+ if(isNationalDirector(u)&&!isRecordInNationalScope(u,r,db))return false;
+ if(isDirectorRole(u)&&r.userId&&(r.submission==='draft'||r.status==='draft')){const owner=db?.one?.('users',r.userId);if(isDirectorRole(owner)&&owner.id!==u.id)return false;}
  if(isDirectorRole(u))return true;
  if(!isHQReporter(u))return false;
  // Shared HQ reporting: leaders can see all NINE HQ departments, never a
@@ -110,8 +113,13 @@ function profileData(data,previous={},complete=false){
 }
 function consent(data){required(Array.isArray(data.accepted) && data.accepted.length===12 && data.accepted.every(v=>v===true),'consentRequired');}
 function privileged(u){return directors.includes(u.role)||u.fullAdmin===true||!!u.adminPermissions?.length;}
-export function canManage(actor,target){
- if(!permit(actor,'manage_users'))return false;
+export function canManage(actor,target,db=null){
+ if(!permit(actor,'manage_users')||!target||target.id===actor.id)return false;
+ // Director accounts are identity-isolated: neither director can inspect or administer
+ // the other director's private account through the ordinary user-management API.
+ if(isDirectorRole(target))return false;
+ if(isMainDirector(actor))return true; // Global main director manages all non-director accounts.
+ if(isNationalDirector(actor))return isEthiopianUserInDb(target,db); // National scope only.
  if(full(actor))return true;
  if(privileged(target))return false;
  if(actor.center)return !!target.center&&sameUnit(actor.center,target.center);
@@ -240,11 +248,11 @@ function manageAccount(db,actor,action,data,secret,hashes){
   if(action==='account.add'){
     const u=timestampUser(data,secret); required(u.name,'required');uniqueName(db,u.username);
     need(!directors.includes(u.role),'directorUseTransfer');validateCenterAssignment(u);
-    if(!full(actor))need(canManage(actor,u),'forbidden');
+    need(canManage(actor,u,db),'forbidden');
     Object.assign(u,{accountStatus:'active',onboarding:true,createdBy:actor.id,approvedBy:actor.id,approvedAt:now()});
     put(db,'users',u);audit(db,actor,action,u.id);return {id:u.id};
   }
-  const u=exists(db.one('users',data.id));need(canManage(actor,u));fresh(u,data.version);
+  const u=exists(db.one('users',data.id));need(canManage(actor,u,db));fresh(u,data.version);
   if(action==='account.purge')return permanentlyEraseAccount(db,actor,u,data,hashes);
   const next={...u},status=stateOf(u);
   switch(action){
@@ -253,9 +261,7 @@ function manageAccount(db,actor,action,data,secret,hashes){
     case 'account.restore': need(status==='removed','conflict',409);next.accountStatus=u.beforeRemoval==='pending'?'pending':'active';break;
     case 'account.access':
       need(directors.includes(actor.role));need(status==='active','inactive');next.role=knownRole(data.role);
-      if(directors.includes(next.role)&&u.role!==next.role){
-        need(!db.all('users').some(x=>x.id!==u.id&&x.role===next.role&&stateOf(x)==='active'),'directorSlotTaken',409);
-      }
+      need(!directors.includes(next.role),'directorUseRegistration',403);
       required(Array.isArray(data.permissions)&&data.permissions.every(p=>permissions.includes(p)),'roleInvalid');
       next.department=roleDepartments[next.role]||txt(data.department||u.department,160);
       next.center=txt(data.center??u.center,160);
@@ -293,7 +299,7 @@ function saveItem(db,u,kind,d){
   need(canWriteItem(u,kind));const bucket=reviewKind(kind);
   const old=d.id?reviewedRecord(db,kind,d.id):null;
   const review=old?db.one('reviews',kind+':'+old.id):null;
-  if(old){need(canSeeLegacyItem(u,old,kind)&&canEditItem(u,old,kind,review));fresh(old,d.version);fresh(review,d.reviewVersion);}
+  if(old){need(canSeeLegacyItem(u,old,kind,db)&&canEditItem(u,old,kind,review));fresh(old,d.version);fresh(review,d.reviewVersion);}
   required(['draft','submitted','delayed'].includes(d.status),'invalidTransition');
   let fields;
   if(kind==='report'){
@@ -317,7 +323,7 @@ function saveItem(db,u,kind,d){
   put(db,bucket,r);audit(db,u,kind+'.'+(old?'edit':submission),r.id);return {id:r.id};
 }
 function decide(db,u,d){
-  const r=reviewedRecord(db,d.kind,d.id);need(directors.includes(u.role)&&canSeeLegacyItem(u,r,d.kind),'forbidden');
+  const r=reviewedRecord(db,d.kind,d.id);need(directors.includes(u.role)&&canSeeLegacyItem(u,r,d.kind,db),'forbidden');
   const key=d.kind+':'+r.id,old=db.one('reviews',key);fresh(r,d.version);fresh(old,d.reviewVersion);
   const current=flow(r,old),state=d.decision;
   required(['under_review','approved','revision_requested','locked'].includes(state),'invalidTransition');
@@ -328,7 +334,7 @@ function decide(db,u,d){
   audit(db,u,d.kind+'.'+state,r.id);return {id:r.id};
 }
 function editComment(db,u,d){
-  need(directors.includes(u.role),'forbidden');const report=reviewedRecord(db,'report',d.reportId);need(canSeeLegacyItem(u,report,'report'),'forbidden');
+  need(directors.includes(u.role),'forbidden');const report=reviewedRecord(db,'report',d.reportId);need(canSeeLegacyItem(u,report,'report',db),'forbidden');
   const old=d.id?exists(db.one('comments',d.id)):null;
   if(old){need(old.reportId===report.id&&(full(u)||old.directorId===u.id));fresh(old,d.version);}
   const text=txt(d.text);required(text,'required');
@@ -383,24 +389,40 @@ function visibleState(db,u){
   if(u.onboarding)return {me:privateUser(u),onboarding:true};
   const all=db.all('users'),members=all.filter(x=>stateOf(x)==='active'),admin=permit(u,'manage_users');
   const reviews=db.all('reviews'),reviewById=new Map(reviews.map(r=>[r.id,r])),reportAccess=seesReports(u),reports=reportAccess?db.all('reports').filter(r=>
-    canSeeLegacyItem(u,r,'report')&&(flow(r)!=='draft'||r.userId===u.id||directors.includes(u.role))):[];
-  const plans=db.all('plans').filter(r=>canSeeLegacyItem(u,r,'plan') &&
-    (r.userId===u.id || directors.includes(u.role) || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
+    canSeeLegacyItem(u,r,'report',db)&&(flow(r)!=='draft'||r.userId===u.id)):[];
+  const plans=db.all('plans').filter(r=>canSeeLegacyItem(u,r,'plan',db) &&
+    (r.userId===u.id || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
   const reportIds=new Set([...(seesReports(u)?sourceIds:[]),...reports.map(r=>r.id)]),planIds=new Set(plans.map(r=>r.id));
-  const visiblePeople=full(u)?members:
+  const visiblePeople=isMainDirector(u)?members:
+    isNationalDirector(u)?members.filter(x=>x.id===u.id||x.role==='international_director'||isEthiopianUserInDb(x,db)):
     u.center?members.filter(x=>x.id===u.id||x.center===u.center||directors.includes(x.role)):
     u.department?members.filter(x=>x.id===u.id||(!x.center&&x.department===u.department)||directors.includes(x.role)):
     members.filter(x=>x.id===u.id||directors.includes(x.role));
+  const safeDirectory=visiblePeople.map(x=>isDirectorRole(x)&&x.id!==u.id?publicDirectorProfile(x):directoryUser(x));
   const offlinePolicy=db.one('system','offline-policy')||{values:OFFLINE_POLICY_DEFAULTS,_v:0};
   const lease=offlineLease(u,offlinePolicy.values,grantContext(db,u).grants);
-  return {me:privateUser(u),authorization:{offlineLease:lease,...(full(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(isMondayParticipant).map(({id,name})=>({id,name})):[]},directory:visiblePeople.map(directoryUser),former:full(u)?all.filter(x=>stateOf(x)==='removed').map(x=>({id:x.id,name:x.name})):[],
-    users:admin?all.filter(x=>full(u)||canManage(u,x)).map(privateUser):[],reports,plans,
+  const visibleUsers=admin?all.filter(x=>x.id===u.id||canManage(u,x,db)||(isMainDirector(u)&&isDirectorRole(x))):[];
+  const usersForAdmin=visibleUsers.map(x=>isDirectorRole(x)&&x.id!==u.id?publicDirectorProfile(x):privateUser(x));
+  const former=full(u)?all.filter(x=>stateOf(x)==='removed'&&(isMainDirector(u)||x.role!=='international_director'&&isEthiopianUserInDb(x,db))).map(x=>({id:x.id,name:x.name})):[];
+  const visibleDocuments=db.all('documents').filter(r=>{
+    if(r.ownerId===u.id)return true;
+    const owner=db.one('users',r.ownerId||r.createdBy);
+    if(owner&&isDirectorRole(owner.role))return false;
+    return isMainDirector(u)||isNationalDirector(u)&&isRecordInNationalScope(u,r,db);
+  });
+  const auditRows=full(u)?db.all('audit').filter(a=>{
+    const linked=[a.actorId,a.target].filter(Boolean).map(id=>db.one('users',id)).filter(Boolean);
+    if(linked.some(person=>isDirectorRole(person.role)&&person.id!==u.id))return false;
+    return !isNationalDirector(u)||linked.every(person=>!isMainDirector(person)&&isEthiopianUserInDb(person,db));
+  }).slice(-100).reverse():[];
+  return {me:privateUser(u),authorization:{offlineLease:lease,...(isMainDirector(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(p=>isMondayParticipant(p)&&(isMainDirector(u)||!isMainDirector(p)&&isEthiopianUserInDb(p,db))).map(({id,name})=>({id,name})):[]},
+    directory:safeDirectory,former,users:usersForAdmin,reports,plans,
     reviews:reviews.filter(r=>r.kind==='plan'?planIds.has(r.itemId):reportIds.has(r.itemId)),
     comments:reportAccess?db.all('comments').filter(c=>reportIds.has(c.reportId)&&(c.visible===true||directors.includes(u.role))):[],
-    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>managesAttendance(u)||r.personId===u.id):[],
-    projects:db.all('projects').filter(r=>full(u)||r.createdBy===u.id),announcements:db.all('announcements'),
-    documents:permit(u,'documents')?db.all('documents').filter(r=>full(u)||r.ownerId===u.id):[],
-    audit:full(u)?db.all('audit').slice(-100).reverse():[],...v11State(db,u)};
+    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>(managesAttendance(u)||r.personId===u.id)&&(isMainDirector(u)||!isMainDirector(db.one('users',r.personId))&&isEthiopianUserInDb(db.one('users',r.personId),db))):[],
+    projects:db.all('projects').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):r.createdBy===u.id),announcements:db.all('announcements').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):true),
+    documents:permit(u,'documents')?visibleDocuments:[],
+    audit:auditRows,...v11State(db,u)};
 }
 const encoder=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -430,13 +452,13 @@ function command(db,u,a,d,verifier,hashes){
   }
   need(!u.onboarding,'onboarding');
   if(a==='offline.policy.save'){
-    need(full(u),'forbidden');required(validOfflinePolicy(d.values),'offlinePolicyInvalid');
+    need(isMainDirector(u),'forbidden');required(validOfflinePolicy(d.values),'offlinePolicyInvalid');
     const old=db.one('system','offline-policy')||{id:'offline-policy',_v:0};fresh(old,d.version);
     const values=Object.fromEntries(Object.keys(OFFLINE_POLICY_DEFAULTS).map(k=>[k,d.values[k]]));put(db,'system',{...old,values});audit(db,u,a,'offline-policy');return {};
   }
   if(a.startsWith('account.'))return manageAccount(db,u,a,d,verifier,hashes);
   if(a==='profile.save'){
-    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id||full(u));fresh(target,d.version);
+    const target=d.id&&d.id!==u.id?exists(db.one('users',d.id)):u;need(target.id===u.id||(!isDirectorRole(target)&&canManage(u,target,db)),'forbidden');fresh(target,d.version);
     const revised=profileData(d,target);
     if(target.id===u.id){need(revised.center===target.center,'centerChangeRequiresAdmin',403);}
     need(String(revised.email||'').trim().toLowerCase()===String(target.email||'').trim().toLowerCase(),'emailChangeVerification',400);
