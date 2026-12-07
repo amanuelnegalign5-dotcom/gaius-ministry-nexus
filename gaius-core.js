@@ -34,7 +34,7 @@ const sameUnit=(a,b)=>!!normalizeUnit(a)&&normalizeUnit(a)===normalizeUnit(b);
 function canSeeLegacyItem(u,r,kind,db){
  if(stateOf(u)!=='active')return false;
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,r,db))return false;
- if(isDirectorRole(u)&&r.userId){const owner=db?.one?.('users',r.userId);if(isDirectorRole(owner)&&owner.id!==u.id)return false;}
+ if(isDirectorRole(u)&&r.userId&&(r.submission==='draft'||r.status==='draft')){const owner=db?.one?.('users',r.userId);if(isDirectorRole(owner)&&owner.id!==u.id)return false;}
  if(isDirectorRole(u))return true;
  if(!isHQReporter(u))return false;
  // Shared HQ reporting: leaders can see all NINE HQ departments, never a
