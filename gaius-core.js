@@ -396,7 +396,7 @@ function visibleState(db,u){
     (r.userId===u.id || directors.includes(u.role) || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
   const reportIds=new Set([...(seesReports(u)?sourceIds:[]),...reports.map(r=>r.id)]),planIds=new Set(plans.map(r=>r.id));
   const visiblePeople=isMainDirector(u)?members:
-    isNationalDirector(u)?members.filter(x=>x.id===u.id||(x.role!=='international_director'&&isEthiopianUser(x))):
+    isNationalDirector(u)?members.filter(x=>x.id===u.id||x.role==='international_director'||isEthiopianUser(x)):
     u.center?members.filter(x=>x.id===u.id||x.center===u.center||directors.includes(x.role)):
     u.department?members.filter(x=>x.id===u.id||(!x.center&&x.department===u.department)||directors.includes(x.role)):
     members.filter(x=>x.id===u.id||directors.includes(x.role));
