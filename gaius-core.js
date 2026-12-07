@@ -247,7 +247,7 @@ function manageAccount(db,actor,action,data,secret,hashes){
   if(action==='account.add'){
     const u=timestampUser(data,secret); required(u.name,'required');uniqueName(db,u.username);
     need(!directors.includes(u.role),'directorUseTransfer');validateCenterAssignment(u);
-    if(!full(actor))need(canManage(actor,u,db),'forbidden');
+    need(canManage(actor,u,db),'forbidden');
     Object.assign(u,{accountStatus:'active',onboarding:true,createdBy:actor.id,approvedBy:actor.id,approvedAt:now()});
     put(db,'users',u);audit(db,actor,action,u.id);return {id:u.id};
   }
