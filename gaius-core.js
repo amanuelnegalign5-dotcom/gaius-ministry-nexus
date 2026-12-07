@@ -34,6 +34,7 @@ const sameUnit=(a,b)=>!!normalizeUnit(a)&&normalizeUnit(a)===normalizeUnit(b);
 function canSeeLegacyItem(u,r,kind,db){
  if(stateOf(u)!=='active')return false;
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,r,db))return false;
+ if(isDirectorRole(u)&&r.userId){const owner=db?.one?.('users',r.userId);if(isDirectorRole(owner)&&owner.id!==u.id)return false;}
  if(isDirectorRole(u))return true;
  if(!isHQReporter(u))return false;
  // Shared HQ reporting: leaders can see all NINE HQ departments, never a
@@ -388,9 +389,9 @@ function visibleState(db,u){
   if(u.onboarding)return {me:privateUser(u),onboarding:true};
   const all=db.all('users'),members=all.filter(x=>stateOf(x)==='active'),admin=permit(u,'manage_users');
   const reviews=db.all('reviews'),reviewById=new Map(reviews.map(r=>[r.id,r])),reportAccess=seesReports(u),reports=reportAccess?db.all('reports').filter(r=>
-    canSeeLegacyItem(u,r,'report',db)&&(flow(r)!=='draft'||r.userId===u.id||directors.includes(u.role))):[];
+    canSeeLegacyItem(u,r,'report',db)&&(flow(r)!=='draft'||r.userId===u.id)):[];
   const plans=db.all('plans').filter(r=>canSeeLegacyItem(u,r,'plan',db) &&
-    (r.userId===u.id || directors.includes(u.role) || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
+    (r.userId===u.id || ['submitted','under_review','approved','locked'].includes(flow(r,reviewById.get('plan:'+r.id)))));
   const reportIds=new Set([...(seesReports(u)?sourceIds:[]),...reports.map(r=>r.id)]),planIds=new Set(plans.map(r=>r.id));
   const visiblePeople=isMainDirector(u)?members:
     isNationalDirector(u)?members.filter(x=>x.id===u.id||x.role==='international_director'||isEthiopianUserInDb(x,db)):
@@ -412,13 +413,13 @@ function visibleState(db,u){
   const auditRows=full(u)?db.all('audit').filter(a=>{
     const linked=[a.actorId,a.target].filter(Boolean).map(id=>db.one('users',id)).filter(Boolean);
     if(linked.some(person=>isDirectorRole(person.role)&&person.id!==u.id))return false;
-    return !isNationalDirector(u)||linked.every(person=>isEthiopianUserInDb(person,db));
+    return !isNationalDirector(u)||linked.every(person=>!isMainDirector(person)&&isEthiopianUserInDb(person,db));
   }).slice(-100).reverse():[];
-  return {me:privateUser(u),authorization:{offlineLease:lease,...(isMainDirector(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(p=>isMondayParticipant(p)&&(isMainDirector(u)||isEthiopianUserInDb(p,db))).map(({id,name})=>({id,name})):[]},
+  return {me:privateUser(u),authorization:{offlineLease:lease,...(isMainDirector(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(p=>isMondayParticipant(p)&&(isMainDirector(u)||!isMainDirector(p)&&isEthiopianUserInDb(p,db))).map(({id,name})=>({id,name})):[]},
     directory:safeDirectory,former,users:usersForAdmin,reports,plans,
     reviews:reviews.filter(r=>r.kind==='plan'?planIds.has(r.itemId):reportIds.has(r.itemId)),
     comments:reportAccess?db.all('comments').filter(c=>reportIds.has(c.reportId)&&(c.visible===true||directors.includes(u.role))):[],
-    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>(managesAttendance(u)||r.personId===u.id)&&(isMainDirector(u)||isEthiopianUserInDb(db.one('users',r.personId),db))):[],
+    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>(managesAttendance(u)||r.personId===u.id)&&(isMainDirector(u)||!isMainDirector(db.one('users',r.personId))&&isEthiopianUserInDb(db.one('users',r.personId),db))):[],
     projects:db.all('projects').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):r.createdBy===u.id),announcements:db.all('announcements').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):true),
     documents:permit(u,'documents')?visibleDocuments:[],
     audit:auditRows,...v11State(db,u)};
