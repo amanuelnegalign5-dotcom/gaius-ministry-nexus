@@ -260,10 +260,7 @@ function manageAccount(db,actor,action,data,secret,hashes){
     case 'account.restore': need(status==='removed','conflict',409);next.accountStatus=u.beforeRemoval==='pending'?'pending':'active';break;
     case 'account.access':
       need(directors.includes(actor.role));need(status==='active','inactive');next.role=knownRole(data.role);
-      if(directors.includes(next.role))need(actor.role==='international_director','forbidden');
-      if(directors.includes(next.role)&&u.role!==next.role){
-        need(!db.all('users').some(x=>x.id!==u.id&&x.role===next.role&&stateOf(x)==='active'),'directorSlotTaken',409);
-      }
+      need(!directors.includes(next.role),'directorUseRegistration',403);
       required(Array.isArray(data.permissions)&&data.permissions.every(p=>permissions.includes(p)),'roleInvalid');
       next.department=roleDepartments[next.role]||txt(data.department||u.department,160);
       next.center=txt(data.center??u.center,160);
