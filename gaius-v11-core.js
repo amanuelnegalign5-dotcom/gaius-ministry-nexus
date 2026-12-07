@@ -12,10 +12,11 @@ const check=(condition,code='forbidden',status=403)=>{if(!condition)fail(code,st
 const at=()=>new Date().toISOString();
 const ver=r=>Number(r?._v||0);
 const homeScope=u=>['center_senior_leader','center_leader','potential_center_leader','center_department_leader','potential_department_leader','volunteer'].includes(u?.role)?'center': ['country_director','international_director'].includes(u?.role)?'personal':'hq';
-export const validScope=(s)=>['organization','hq','center','personal'].includes(s);
+export const validScope=(s)=>['organization','hq','center','personal','country'].includes(s);
 function belongs(u,r){
  if(isCenterAccount(u)&&r.scopeType==='hq')return false;
  if(r.scopeType==='personal')return r.ownerId===u.id;
+ if(r.scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(r.scopeId);
  if(r.scopeType==='center')return !!u.center&&String(u.center)===String(r.scopeId);
  if(r.scopeType==='hq')return !!u.department&&String(u.department)===String(r.scopeId);
  return r.scopeType==='organization';
@@ -39,6 +40,7 @@ function canRead(u,r,db,ctx=null){
  if(r.scopeType==='personal')return r.ownerId===u.id;
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,r,db))return false;
  if(db){const g=ctx||grantContext(db,u);if(g.record(r,'view')||g.record(r,'approve')||g.record(r,'edit')||r.ownerId===u.id&&g.record(r,'create'))return true;}
+ if(r.scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(r.scopeId);
  // HQ plans/reports are shared only among the assigned HQ department leaders and
  // the real Directors. A custom fullAdmin flag is NOT a reporting role.
  // HQ department leaders may read only center monthly submissions explicitly tagged to their own remit.
@@ -74,6 +76,7 @@ function canRead(u,r,db,ctx=null){
 function canCreate(u,k,scopeType,scopeId,ctx=null,allowGrant=true){
  if(!active(u)||!V11_KINDS[k])return false;
  if(V11_KINDS[k].personalOnly)return isDirector(u)&&scopeType==='personal'&&scopeId===u.id;
+ if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||allowGrant&&!!ctx&&ctx.record({kind:k,scopeType,scopeId,status:'draft'},'create');
  if(scopeType==='personal'){
   if(isDirector(u))return scopeId===u.id&&!V11_KINDS[k].centerOnly;
   // Private personal reporting workspace for staff and center-related workers
@@ -311,10 +314,14 @@ export function v11Command(db,u,action,p){
  fail('unknown',404);
 }
 export function v11State(db,u){
- const scopeType=isDirector(u)?'organization':centerReader(u)?'center':hqLeader(u)?'hq':'personal';
- const scopeId=scopeType==='center'?u.center:scopeType==='hq'?u.department:scopeType==='personal'?u.id:'org';
+ const scopeType=isMainDirector(u)?'organization':isNationalDirector(u)?'country':centerReader(u)?'center':hqLeader(u)?'hq':'personal';
+ const scopeId=scopeType==='center'?u.center:scopeType==='hq'?u.department:scopeType==='personal'?u.id:scopeType==='country'?'ET':'org';
  const ctx=grantContext(db,u);
- const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...(!isCenterAccount(u)?[{scopeType:'organization',scopeId:'org'},...Object.values(hqDepartmentAliases).map(a=>({scopeType:'hq',scopeId:a[0]}))]:[]),...ctx.centers.filter(c=>(!isCenterAccount(u)||ctx.own?.id===c.id)&&isRecordInNationalScope(u,{kind:'centers',scopeType:'center',scopeId:c.id,data:c},db)).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
+ const countryCodes=[...new Set(['ET',...ctx.centers.map(c=>String(c.country||'').toUpperCase()),...db.all('v11_records').filter(r=>r.scopeType==='country').map(r=>String(r.scopeId||'').toUpperCase())].filter(x=>/^[A-Z]{2}$/.test(x)))];
+ const directorCountryScopes=isMainDirector(u)?countryCodes.map(code=>({scopeType:'country',scopeId:code,label:code})):isNationalDirector(u)?[{scopeType:'country',scopeId:'ET',label:'Ethiopia'}]:[];
+ const hqScopes=!isCenterAccount(u)?Object.values(hqDepartmentAliases).map(a=>({scopeType:'hq',scopeId:a[0]})):[];
+ const organizationScopes=isMainDirector(u)?[{scopeType:'organization',scopeId:'org'}]:[];
+ const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...organizationScopes,...directorCountryScopes,...hqScopes,...ctx.centers.filter(c=>(!isCenterAccount(u)||ctx.own?.id===c.id)&&isRecordInNationalScope(u,{kind:'centers',scopeType:'center',scopeId:c.id,data:c},db)).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
  const createScopes=Object.fromEntries(V11_KINDS_LIST.map(k=>[k,candidates.filter((x,i,a)=>a.findIndex(y=>y.scopeType===x.scopeType&&y.scopeId===x.scopeId)===i&&canCreate(u,k,x.scopeType,x.scopeId,ctx))]));
  const allowedKinds=isDirector(u)?V11_KINDS_LIST.filter(k=>!!V11_KINDS[k]):V11_KINDS_LIST.filter(k=>createScopes[k].length);
  const visible=db.all('v11_records').filter(r=>canRead(u,r,db,ctx));
@@ -350,8 +357,9 @@ export function canReadFile(u,f,db=null,ctx=null){
 export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
  if(!active(u)||!validScope(scopeType))return false;
  if(db&&!ctx)ctx=grantContext(db,u);
- if(isNationalDirector(u)&&scopeType==='center'&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
+ if(isNationalDirector(u)&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
  if(scopeType==='personal')return scopeId===u.id&&(isDirector(u)||legacyPermission(u,'v11:upload_file'));
+ if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId);
  if(isDirector(u))return true;
  if(isCenterAccount(u)&&scopeType!=='center')return false;
  if(db&&(ctx||grantContext(db,u)).record({kind:'documents',scopeType,scopeId,status:'draft'},'create'))return true;
