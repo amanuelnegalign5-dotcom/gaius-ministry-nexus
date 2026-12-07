@@ -407,18 +407,19 @@ function visibleState(db,u){
     if(r.ownerId===u.id)return true;
     const owner=db.one('users',r.ownerId||r.createdBy);
     if(owner&&isDirectorRole(owner.role))return false;
-    return full(u);
+    return isMainDirector(u)||isNationalDirector(u)&&isRecordInNationalScope(u,r,db);
   });
   const auditRows=full(u)?db.all('audit').filter(a=>{
     const linked=[a.actorId,a.target].filter(Boolean).map(id=>db.one('users',id)).filter(Boolean);
-    return !linked.some(person=>isDirectorRole(person.role)&&person.id!==u.id);
+    if(linked.some(person=>isDirectorRole(person.role)&&person.id!==u.id))return false;
+    return !isNationalDirector(u)||linked.every(person=>isEthiopianUserInDb(person,db));
   }).slice(-100).reverse():[];
-  return {me:privateUser(u),authorization:{offlineLease:lease,...(full(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(isMondayParticipant).map(({id,name})=>({id,name})):[]},
+  return {me:privateUser(u),authorization:{offlineLease:lease,...(isMainDirector(u)?{offlinePolicy:{values:offlinePolicy.values,version:offlinePolicy._v||0}}:{}),legacyPages:legacyPages(u),offlineMondayRoster:managesAttendance(u)?members.filter(p=>isMondayParticipant(p)&&(isMainDirector(u)||isEthiopianUserInDb(p,db))).map(({id,name})=>({id,name})):[]},
     directory:safeDirectory,former,users:usersForAdmin,reports,plans,
     reviews:reviews.filter(r=>r.kind==='plan'?planIds.has(r.itemId):reportIds.has(r.itemId)),
     comments:reportAccess?db.all('comments').filter(c=>reportIds.has(c.reportId)&&(c.visible===true||directors.includes(u.role))):[],
-    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>managesAttendance(u)||r.personId===u.id):[],
-    projects:db.all('projects').filter(r=>full(u)||r.createdBy===u.id),announcements:db.all('announcements'),
+    attendance:isMondayParticipant(u)?db.all('attendance').filter(r=>(managesAttendance(u)||r.personId===u.id)&&(isMainDirector(u)||isEthiopianUserInDb(db.one('users',r.personId),db))):[],
+    projects:db.all('projects').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):r.createdBy===u.id),announcements:db.all('announcements').filter(r=>isMainDirector(u)||isNationalDirector(u)?(isMainDirector(u)||isRecordInNationalScope(u,r,db)):true),
     documents:permit(u,'documents')?visibleDocuments:[],
     audit:auditRows,...v11State(db,u)};
 }
@@ -450,7 +451,7 @@ function command(db,u,a,d,verifier,hashes){
   }
   need(!u.onboarding,'onboarding');
   if(a==='offline.policy.save'){
-    need(full(u),'forbidden');required(validOfflinePolicy(d.values),'offlinePolicyInvalid');
+    need(isMainDirector(u),'forbidden');required(validOfflinePolicy(d.values),'offlinePolicyInvalid');
     const old=db.one('system','offline-policy')||{id:'offline-policy',_v:0};fresh(old,d.version);
     const values=Object.fromEntries(Object.keys(OFFLINE_POLICY_DEFAULTS).map(k=>[k,d.values[k]]));put(db,'system',{...old,values});audit(db,u,a,'offline-policy');return {};
   }
