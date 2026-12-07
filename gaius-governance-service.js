@@ -106,9 +106,34 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const stamp=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(v)&&Number.isFinite(Date.parse(v));
  const grant=(module,op,r)=>ctx.allows(module,op,{centerId:r.kind==='center'?r.id:r.centerId,region:r.region,scopeType:r.kind==='center'||r.centerId?'center':'organization'});
  const belongs=r=>{const c=resolveCenter(u);return !!c&&(r.centerId===c.id||r.kind==='center'&&r.id===c.id);};
- const canView=r=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&(grant(kindMap[r.kind],'view',r)||grant(kindMap[r.kind],'edit',r)||r.ownerId===u.id&&grant(kindMap[r.kind],'create',r)||(centerRole(u)&&belongs(r)&&((['center','progress'].includes(r.kind)||r.kind==='attendance'&&(centerRosterManager(u)||r.participantId===u.id))||r.kind==='child'&&(centerLijochManager(u)||centerMentorshipManager(u)||r.mentorId===u.id)||r.kind==='mentee'&&(centerMentorshipManager(u)||r.mentorId===u.id))));
- const canWrite=(r,op)=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&(grant(kindMap[r.kind],op,r)||(centerRole(u)&&belongs(r)&&(r.kind==='child'&&centerLijochManager(u)||r.kind==='mentee'&&centerMentorshipManager(u)||r.kind==='progress'&&leaders.includes(u.role)&&r.ownerId===u.id||r.kind==='attendance'&&centerRosterManager(u))));
- const canPhoto=r=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&centerRole(u)&&belongs(r)&&(centerLijochManager(u)||r.mentorId===u.id));
+ const centerCanView=r=>centerRole(u)&&belongs(r)&&(
+  ['center','progress'].includes(r.kind)||
+  r.kind==='attendance'&&(centerRosterManager(u)||r.participantId===u.id)||
+  r.kind==='child'&&(centerLijochManager(u)||centerMentorshipManager(u)||r.mentorId===u.id)||
+  r.kind==='mentee'&&(centerMentorshipManager(u)||r.mentorId===u.id)
+ );
+ const centerCanWrite=r=>centerRole(u)&&belongs(r)&&(
+  r.kind==='child'&&centerLijochManager(u)||
+  r.kind==='mentee'&&centerMentorshipManager(u)||
+  r.kind==='progress'&&leaders.includes(u.role)&&r.ownerId===u.id||
+  r.kind==='attendance'&&centerRosterManager(u)
+ );
+ const canView=r=>{
+  if(mainDirector(u))return true;
+  if(nationalDirector(u))return r.region==='country'&&isEthiopiaRecord(r);
+  return grant(kindMap[r.kind],'view',r)||grant(kindMap[r.kind],'edit',r)||
+   r.ownerId===u.id&&grant(kindMap[r.kind],'create',r)||centerCanView(r);
+ };
+ const canWrite=(r,op)=>{
+  if(mainDirector(u))return true;
+  if(nationalDirector(u))return r.region==='country'&&isEthiopiaRecord(r);
+  return grant(kindMap[r.kind],op,r)||centerCanWrite(r);
+ };
+ const canPhoto=r=>{
+  if(mainDirector(u))return true;
+  if(nationalDirector(u))return r.region==='country'&&isEthiopiaRecord(r);
+  return centerRole(u)&&belongs(r)&&(centerLijochManager(u)||r.mentorId===u.id);
+ };
  const audit=(event,target)=>db.put('audit',{id:idFactory(),actorId:u.id,action:event,target,at:new Date(now).toISOString()});
  const safeRecord=r=>{const {photoId,...rest}=r;return {...rest,hasPhoto:!!photoId,actions:{edit:canWrite(r,'edit'),photo:canPhoto(r),setPhoto:canPhoto(r)&&canWrite(r,'edit')}};};
  check(live(u));
