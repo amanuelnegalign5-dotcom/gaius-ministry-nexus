@@ -1,6 +1,7 @@
 import {v11Grant,grantContext,operationModule} from './gaius-grant-bridge.js';
 import {V11_KINDS,V11_KINDS_LIST,CENTER_UNITS} from './gaius-v11-model.js';
 import {hqDepartmentAliases,isHQReporter,isDirectorRole,isNineHQDepartment,isCenterAccount,legacyPermission,validCenterAttendance,sameAttendanceWeek,centerPermission,centerRosterManager,centerCanReview} from './gaius-report-policy.js';
+import {isMainDirector,isNationalDirector,isRecordInNationalScope,isEthiopia} from './gaius-director-policy.js';
 // Authoritative v11 permission logic. Every API write/read runs these checks in the Worker.
 const clean=(x,n=9000)=>String(x??'').trim().slice(0,n);
 const isDirector=u=>['country_director','international_director'].includes(u?.role);
@@ -36,6 +37,7 @@ function canRead(u,r,db,ctx=null){
  if(db&&!ctx)ctx=grantContext(db,u);
  if(isCenterAccount(u)&&r.scopeType==='hq')return false;
  if(r.scopeType==='personal')return r.ownerId===u.id;
+ if(isNationalDirector(u)&&!isRecordInNationalScope(u,r,db))return false;
  if(db){const g=ctx||grantContext(db,u);if(g.record(r,'view')||g.record(r,'approve')||g.record(r,'edit')||r.ownerId===u.id&&g.record(r,'create'))return true;}
  // HQ plans/reports are shared only among the assigned HQ department leaders and
  // the real Directors. A custom fullAdmin flag is NOT a reporting role.
@@ -140,6 +142,11 @@ function save(db,u,p){
   check(canEditRecord(db,u,old,ctx),'forbidden');
  }else check(canCreate(u,kind,scopeType,scopeId,ctx),'forbidden');
  const data=validate(kind,p.data||{});
+ if(isNationalDirector(u)){
+  if(data.country)check(isEthiopia(data.country),'countryScopeMismatch',403);
+  if(scopeType==='center')check(isRecordInNationalScope(u,{kind,scopeType,scopeId,data,ownerId:old?.ownerId||u.id},db),'countryScopeMismatch',403);
+  if(kind==='centers')check(!data.country||isEthiopia(data.country),'countryScopeMismatch',403);
+ }
  if(kind==='monthly'&&scopeType==='hq'&&!isDirector(u)){check(!data.departmentType||sameUnit(data.departmentType,u.department),'departmentScopeMismatch');data.departmentType=u.department;data.reportMode=data.reportMode||'department_performance';}
  if(kind==='monthly'&&scopeType==='center'&&data.departmentType)data.reportMode='center_submission';
  // A center department cannot label or publish reports for a different department.
@@ -307,7 +314,7 @@ export function v11State(db,u){
  const scopeType=isDirector(u)?'organization':centerReader(u)?'center':hqLeader(u)?'hq':'personal';
  const scopeId=scopeType==='center'?u.center:scopeType==='hq'?u.department:scopeType==='personal'?u.id:'org';
  const ctx=grantContext(db,u);
- const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...(!isCenterAccount(u)?[{scopeType:'organization',scopeId:'org'},...Object.values(hqDepartmentAliases).map(a=>({scopeType:'hq',scopeId:a[0]}))]:[]),...ctx.centers.filter(c=>!isCenterAccount(u)||ctx.own?.id===c.id).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
+ const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...(!isCenterAccount(u)?[{scopeType:'organization',scopeId:'org'},...Object.values(hqDepartmentAliases).map(a=>({scopeType:'hq',scopeId:a[0]}))]:[]),...ctx.centers.filter(c=>(!isCenterAccount(u)||ctx.own?.id===c.id)&&isRecordInNationalScope(u,{kind:'centers',scopeType:'center',scopeId:c.id,data:c},db)).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
  const createScopes=Object.fromEntries(V11_KINDS_LIST.map(k=>[k,candidates.filter((x,i,a)=>a.findIndex(y=>y.scopeType===x.scopeType&&y.scopeId===x.scopeId)===i&&canCreate(u,k,x.scopeType,x.scopeId,ctx))]));
  const allowedKinds=isDirector(u)?V11_KINDS_LIST.filter(k=>!!V11_KINDS[k]):V11_KINDS_LIST.filter(k=>createScopes[k].length);
  const visible=db.all('v11_records').filter(r=>canRead(u,r,db,ctx));
@@ -316,12 +323,15 @@ export function v11State(db,u){
  const attendanceParticipants=attendanceScopes.length?db.all('users').filter(p=>active(p)&&['center_senior_leader','center_leader','center_department_leader','potential_center_leader','potential_department_leader'].includes(p.role)&&attendanceScopes.some(x=>sameUnit(p.center,x.scopeId)||!!ctx.resolve(x.scopeId)&&ctx.resolve(p.center)?.id===ctx.resolve(x.scopeId).id)).map(p=>({id:p.id,name:p.name,center:p.center})):[];
  const viewKinds=V11_KINDS_LIST.filter(k=>candidates.some(x=>ctx.record({kind:k,...x,status:'submitted'},'view')||ctx.record({kind:k,...x,status:'submitted'},'approve')||ctx.record({kind:k,...x,status:'draft'},'edit')));
  return {v11:{records:visible.map(r=>({...r,delegatedApproval:ctx.record(r,'approve'),centerReview:centerCanReview(u,r),actions:recordActions(db,u,r,ctx)})),
-  capabilities:{director:isDirector(u),oversight:isDirector(u),canApprove:granted(u,'v11:approve'),canPublish:granted(u,'v11:publish'),canEditManual:granted(u,'v11:edit_manual'),allowedKinds,createScopes,readableKinds:[...new Set([...allowedKinds,...(centerReader(u)?['centerAttendance','monthly','plans6']:[]),...visible.map(r=>r.kind),...viewKinds])],canUploadFile:isDirector(u)||uploadScopes.length>0,uploadScopes,attendanceParticipants,defaultScopeType:scopeType,defaultScopeId:scopeId,hqReports:isDirectorRole(u)||hqLeader(u)},
+  capabilities:{director:isDirector(u),mainDirector:isMainDirector(u),nationalDirector:isNationalDirector(u),oversight:isDirector(u),canApprove:granted(u,'v11:approve'),canPublish:granted(u,'v11:publish'),canEditManual:granted(u,'v11:edit_manual'),allowedKinds,createScopes,readableKinds:[...new Set([...allowedKinds,...(centerReader(u)?['centerAttendance','monthly','plans6']:[]),...visible.map(r=>r.kind),...viewKinds])],canUploadFile:isDirector(u)||uploadScopes.length>0,uploadScopes,attendanceParticipants,defaultScopeType:scopeType,defaultScopeId:scopeId,hqReports:isDirectorRole(u)||hqLeader(u)},
   files:db.all('v11_files').filter(f=>canReadFile(u,f,db,ctx)).map(f=>({actions:{review:canReviewFile(db,u,f,ctx),manageAccess:isDirector(u)},id:f.id,name:f.name,type:f.type,size:f.size,scopeType:f.scopeType,scopeId:f.scopeId,ownerId:f.ownerId,status:f.status,createdAt:f.createdAt,updatedAt:f.updatedAt||f.createdAt,offlineAllowed:offlineFileEligible(f)&&f.offlineAllowed===true,offlineEligible:offlineFileEligible(f),...(isDirector(u)?{allowedUserIds:f.allowedUserIds||[]}:{} )}))}};
 }
 export function canReadFile(u,f,db=null,ctx=null){
  if(!active(u)||f.status==='removed')return false;
  if(db&&!ctx)ctx=grantContext(db,u);
+ // Personal files are owner-only, including between the two Director accounts.
+ if(f.scopeType==='personal')return f.ownerId===u.id;
+ if(isNationalDirector(u)&&!isRecordInNationalScope(u,{...f,kind:'documents',data:f.data||{}},db))return false;
  if(isCenterAccount(u)&&(f.scopeType==='hq'||f.scopeType==='center'&&!sameCenter(u,f.scopeId,ctx)))return false;
  if(isDirector(u))return true;
  if(f.ownerId===u.id)return true;
@@ -340,6 +350,7 @@ export function canReadFile(u,f,db=null,ctx=null){
 export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
  if(!active(u)||!validScope(scopeType))return false;
  if(db&&!ctx)ctx=grantContext(db,u);
+ if(isNationalDirector(u)&&scopeType==='center'&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
  if(scopeType==='personal')return scopeId===u.id&&(isDirector(u)||legacyPermission(u,'v11:upload_file'));
  if(isDirector(u))return true;
  if(isCenterAccount(u)&&scopeType!=='center')return false;
