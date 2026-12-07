@@ -89,11 +89,8 @@ export function publicDirectorProfile(user){
   return {
     id:user?.id,
     name:user?.name || '',
-    username:user?.username || '',
     role:user?.role || '',
     department:user?.department || '',
-    center:user?.center || '',
-    accountStatus:user?.accountStatus || 'active',
-    createdAt:user?.createdAt || ''
+    center:user?.center || ''
   };
 }
