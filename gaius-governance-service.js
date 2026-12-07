@@ -1,4 +1,5 @@
 import {grantContext} from './gaius-grant-bridge.js';
+import {isMainDirector,isNationalDirector,isEthiopia} from './gaius-director-policy.js';
 import {eligibleGrantRecipient,grantTypesFor,roleClass,classifiedGrantOptions,classifiedGrant,validCenterAttendance,sameAttendanceWeek,centerRosterManager,centerLijochManager,centerMentorshipManager} from './gaius-report-policy.js';
 // Server-only governance extension. Never store real profiles in public source.
 export const GOVERNANCE_CATALOG={
@@ -75,6 +76,8 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const str=(v,n=200)=>typeof v==='string'?v.trim().slice(0,n):'';
  const live=x=>!!x?.id&&(x.accountStatus||'active')==='active'&&!x.onboarding;
  const director=x=>live(x)&&['country_director','international_director'].includes(x.role);
+ const mainDirector=x=>live(x)&&isMainDirector(x);
+ const nationalDirector=x=>live(x)&&isNationalDirector(x);
  const hq=eligibleGrantRecipient;
  const senior=x=>live(x)&&x.role==='center_senior_leader';
  const leaders=['center_senior_leader','center_leader','center_department_leader'];
@@ -90,6 +93,17 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  const ctx=grantContext(db,u,now);
  const centers=()=>ctx.centers;
  const resolveCenter=x=>ctx.resolve(x?.center)||undefined;
+ const isEthiopiaRecord=r=>{
+  if(!r)return false;
+  if(r.kind==='center')return isEthiopia(r.country);
+  const center=r.centerId?centers().find(c=>c.id===r.centerId):null;
+  if(center)return isEthiopia(center.country);
+  if(r.country)return isEthiopia(r.country);
+  return r.region==='country'; // Legacy country-region records are Ethiopia records.
+ };
+ const canView=r=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&(grant(kindMap[r.kind],'view',r)||grant(kindMap[r.kind],'edit',r)||r.ownerId===u.id&&grant(kindMap[r.kind],'create',r)||(centerRole(u)&&belongs(r)&&((['center','progress'].includes(r.kind)||r.kind==='attendance'&&(centerRosterManager(u)||r.participantId===u.id))||r.kind==='child'&&(centerLijochManager(u)||centerMentorshipManager(u)||r.mentorId===u.id)||r.kind==='mentee'&&(centerMentorshipManager(u)||r.mentorId===u.id))));
+ const canWrite=(r,op)=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&(grant(kindMap[r.kind],op,r)||(centerRole(u)&&belongs(r)&&(r.kind==='child'&&centerLijochManager(u)||r.kind==='mentee'&&centerMentorshipManager(u)||r.kind==='progress'&&leaders.includes(u.role)&&r.ownerId===u.id||r.kind==='attendance'&&centerRosterManager(u))));
+ const canPhoto=r=>mainDirector(u)||(nationalDirector(u)&&r.region==='country'&&isEthiopiaRecord(r))||(!director(u)&&centerRole(u)&&belongs(r)&&(centerLijochManager(u)||r.mentorId===u.id));
  const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  const stamp=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(v)&&Number.isFinite(Date.parse(v));
  const grant=(module,op,r)=>ctx.allows(module,op,{centerId:r.kind==='center'?r.id:r.centerId,region:r.region,scopeType:r.kind==='center'||r.centerId?'center':'organization'});
@@ -102,17 +116,22 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
  check(live(u));
  if(action==='governance.list'){
   const records=all().filter(canView).map(safeRecord);
-  const targets=kind=>[...(kind==='center'?[]:centers().map(c=>({region:c.region,centerId:c.id,name:[c.direction,c.name].filter(Boolean).join(' — ')}))),...['center','project','committee','meeting','progress'].includes(kind)?['country','international'].map(region=>({region,centerId:''})):[]];
+  const targets=kind=>[...(kind==='center'?[]:centers().filter(c=>mainDirector(u)||nationalDirector(u)&&isEthiopia(c.country)).map(c=>({region:c.region,centerId:c.id,name:[c.direction,c.name].filter(Boolean).join(' — ')}))),...['center','project','committee','meeting','progress'].includes(kind)?(mainDirector(u)?['country','international']:['country']).map(region=>({region,centerId:''})):[]];
   const createTargets=Object.fromEntries(kinds.map(kind=>[kind,targets(kind).filter(t=>canWrite({kind,region:t.region,centerId:t.centerId,id:'',ownerId:u.id},'create'))]));
   const viewKinds=kinds.filter(k=>ctx.grants.some(g=>g.modules.includes(kindMap[k])&&g.actions.some(a=>['view','edit','create'].includes(a))));
   const centersFor=ks=>new Set([...ks.flatMap(k=>createTargets[k]||[]).map(t=>t.centerId),...records.filter(r=>ks.includes(r.kind)&&r.actions.edit).map(r=>r.centerId),ctx.own?.id].filter(Boolean));
   const participantCenters=centersFor(['attendance']),mentorCenters=centersFor(['child','mentee']);
-  return {me:{id:u.id,role:u.role,department:u.department,center:u.center},records,grants:db.all('governance_grants').filter(g=>director(u)||hq(u)&&g.recipientId===u.id&&classifiedGrant(u,g.modules,g.actions)).map(g=>({...g,displayType:roleClass(db.one('users',g.recipientId))==='center'&&g.type==='delegation'?'legacy_center_permission':g.type,effectiveStatus:g.status==='revoked'?'revoked':!classifiedGrant(db.one('users',g.recipientId),g.modules,g.actions)||!director(db.one('users',g.issuerId))?'ineligible':g.endsAt&&Date.parse(g.endsAt)<=now?'expired':g.startsAt&&Date.parse(g.startsAt)>now?'scheduled':'active'})),catalog:director(u)?catalog:null,capabilities:{createTargets,visibleKinds:[...new Set([...records.map(r=>r.kind),...kinds.filter(k=>createTargets[k].length),...viewKinds,...(centerRole(u)&&ctx.own?['center','child','mentee','progress','attendance']:[])])],director:director(u),region:region(u),senior:senior(u),centerId:resolveCenter(u)?.id||'',centerRole:centerRole(u),hq:hq(u),canManageChildren:centerLijochManager(u)||director(u),canManageAttendance:centerRosterManager(u)||director(u),canManageMentorship:centerMentorshipManager(u)||director(u),canMentor:leaders.includes(u.role)},participants:db.all('users').filter(x=>live(x)&&[...leaders,...potential].includes(x.role)&&(director(u)||participantCenters.has(resolveCenter(x)?.id))).map(x=>({id:x.id,name:x.name,centerId:resolveCenter(x)?.id||''})),eligibleHQ:director(u)?db.all('users').filter(hq).map(x=>({id:x.id,name:x.name,role:x.role,classification:roleClass(x),centerId:roleClass(x)==='center'?(resolveCenter(x)?.id||''):'',...classifiedGrantOptions(x),grantTypes:grantTypesFor(x)})):[],mentors:db.all('users').filter(x=>live(x)&&leaders.includes(x.role)&&(director(u)||mentorCenters.has(resolveCenter(x)?.id))).map(x=>({id:x.id,name:x.name,centerId:resolveCenter(x)?.id||''}))};
+  const grants= db.all('governance_grants').filter(g=>mainDirector(u)||nationalDirector(u)&&(g.issuerId===u.id||g.scope==='country'||centers().some(c=>c.id===g.scope&&isEthiopia(c.country)))||hq(u)&&g.recipientId===u.id&&classifiedGrant(u,g.modules,g.actions));
+  const visibleParticipants=db.all('users').filter(x=>live(x)&&[...leaders,...potential].includes(x.role)&&(mainDirector(u)||nationalDirector(u)?(mainDirector(u)||isEthiopia(resolveCenter(x)?.country)):participantCenters.has(resolveCenter(x)?.id)));
+  const visibleMentors=db.all('users').filter(x=>live(x)&&leaders.includes(x.role)&&(mainDirector(u)||nationalDirector(u)?(mainDirector(u)||isEthiopia(resolveCenter(x)?.country)):mentorCenters.has(resolveCenter(x)?.id)));
+  const eligiblePeople=db.all('users').filter(hq).filter(x=>mainDirector(u)||nationalDirector(u)&&isEthiopia(resolveCenter(x)?.country));
+  return {me:{id:u.id,role:u.role,department:u.department,center:u.center},records,grants:grants.map(g=>({...g,displayType:roleClass(db.one('users',g.recipientId))==='center'&&g.type==='delegation'?'legacy_center_permission':g.type,effectiveStatus:g.status==='revoked'?'revoked':!classifiedGrant(db.one('users',g.recipientId),g.modules,g.actions)||!director(db.one('users',g.issuerId))?'ineligible':g.endsAt&&Date.parse(g.endsAt)<=now?'expired':g.startsAt&&Date.parse(g.startsAt)>now?'scheduled':'active'})),catalog:mainDirector(u)?catalog:nationalDirector(u)?{...catalog,internationalCenters:[]}:null,capabilities:{createTargets,visibleKinds:[...new Set([...records.map(r=>r.kind),...kinds.filter(k=>createTargets[k].length),...viewKinds,...(centerRole(u)&&ctx.own?['center','child','mentee','progress','attendance']:[])])],director:director(u),region:region(u),senior:senior(u),centerId:resolveCenter(u)?.id||'',centerRole:centerRole(u),hq:hq(u),canManageChildren:centerLijochManager(u)||director(u),canManageAttendance:centerRosterManager(u)||director(u),canManageMentorship:centerMentorshipManager(u)||director(u),canMentor:leaders.includes(u.role)},participants:visibleParticipants.map(x=>({id:x.id,name:x.name,centerId:resolveCenter(x)?.id||''})),eligibleHQ:director(u)?eligiblePeople.map(x=>({id:x.id,name:x.name,role:x.role,classification:roleClass(x),centerId:roleClass(x)==='center'?(resolveCenter(x)?.id||''):'',...classifiedGrantOptions(x),grantTypes:grantTypesFor(x)})):[],mentors:visibleMentors.map(x=>({id:x.id,name:x.name,centerId:resolveCenter(x)?.id||''}))};
  }
  if(action==='governance.grant'){
   check(director(u));const recipient=db.one('users',str(p.recipientId));check(hq(recipient),'recipientInvalid',400);
   const type=str(p.type),scope=str(p.scope),startsAt=p.startsAt||null,endsAt=p.endsAt||null;
   check(['permission','delegation'].includes(type)&&(['organization','country','international'].includes(scope)||centers().some(c=>c.id===scope)),'scopeInvalid',400);
+  if(nationalDirector(u))check(scope==='country'||centers().some(c=>c.id===scope&&isEthiopia(c.country)),'forbidden',403);
   check(grantTypesFor(recipient).includes(type),'grantTypeInvalid',400);
   check(classifiedGrant(recipient,p.modules,p.actions),'permissionsInvalid',400);
   if(roleClass(recipient)==='center')check(!!resolveCenter(recipient)&&scope===resolveCenter(recipient).id,'scopeInvalid',400);
@@ -122,7 +141,7 @@ export function governanceService(db,u,action,p,now,idFactory,catalog,media=null
   db.put('governance_grants',g);audit(action,g.id);return {id:g.id};
  }
  if(action==='governance.revoke'){
-  check(director(u));const g=db.one('governance_grants',str(p.id));check(g,'missing',404);db.put('governance_grants',{...g,status:'revoked',revokedAt:new Date(now).toISOString(),revokedBy:u.id});audit(action,g.id);return {};
+  check(director(u));const g=db.one('governance_grants',str(p.id));check(g,'missing',404);if(nationalDirector(u))check(g.issuerId===u.id&&(g.scope==='country'||centers().some(c=>c.id===g.scope&&isEthiopia(c.country))),'forbidden',403);db.put('governance_grants',{...g,status:'revoked',revokedAt:new Date(now).toISOString(),revokedBy:u.id});audit(action,g.id);return {};
  }
  if(action==='governance.photo'){
   const r=db.one('governance_records',str(p.id));check(r?.kind==='child'&&canPhoto(r),'forbidden');check(r.photoId,'missing',404);const ph=db.one('governance_photos',r.photoId);check(ph,'missing',404);audit(action,r.id);return ph.storageKey?{storageKey:ph.storageKey}:{data:ph.data};
