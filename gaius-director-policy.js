@@ -74,9 +74,11 @@ export function recordCountry(record,db){
     record?.data?.countryCode || record?.countryCode;
   if(explicit)return countryCode(explicit);
   if(record?.region==='international'||record?.data?.region==='international')return 'INTL';
-  if(record?.scopeType==='center'){
-    const center=findCenterRecord(db,record.scopeId);
-    return centerCountry(center);
+  const centerRef=record?.scopeType==='center'?record.scopeId:
+    record?.center||record?.data?.center||record?.centerName||record?.data?.centerName;
+  if(centerRef){
+    const center=findCenterRecord(db,centerRef);
+    if(center)return centerCountry(center);
   }
   if(record?.kind==='centers')return 'ET';
   return '';
