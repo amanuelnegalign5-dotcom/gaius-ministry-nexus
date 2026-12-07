@@ -145,6 +145,10 @@ function save(db,u,p){
   check(canEditRecord(db,u,old,ctx),'forbidden');
  }else check(canCreate(u,kind,scopeType,scopeId,ctx),'forbidden');
  const data=validate(kind,p.data||{});
+ if(kind==='centers'){
+  data.country=String(data.country||'ET').trim().toUpperCase();
+  check(/^[A-Z]{2}$/.test(data.country),'countryInvalid',400);
+ }
  if(isNationalDirector(u)){
   if(data.country)check(isEthiopia(data.country),'countryScopeMismatch',403);
   if(scopeType==='center')check(isRecordInNationalScope(u,{kind,scopeType,scopeId,data,ownerId:old?.ownerId||u.id},db),'countryScopeMismatch',403);
@@ -317,11 +321,11 @@ export function v11State(db,u){
  const scopeType=isMainDirector(u)?'organization':isNationalDirector(u)?'country':centerReader(u)?'center':hqLeader(u)?'hq':'personal';
  const scopeId=scopeType==='center'?u.center:scopeType==='hq'?u.department:scopeType==='personal'?u.id:scopeType==='country'?'ET':'org';
  const ctx=grantContext(db,u);
- const countryCodes=[...new Set(['ET',...ctx.centers.map(c=>String(c.country||'').toUpperCase()),...db.all('v11_records').filter(r=>r.scopeType==='country').map(r=>String(r.scopeId||'').toUpperCase())].filter(x=>/^[A-Z]{2}$/.test(x)))];
+ const countryCodes=[...new Set(['ET',...ctx.centers.map(c=>String(c.country||'').toUpperCase()),...db.all('v11_records').filter(r=>r.scopeType==='country').map(r=>String(r.scopeId||'').toUpperCase()),...db.all('v11_records').filter(r=>r.kind==='centers').map(r=>String(r.data?.country||'').toUpperCase())].filter(x=>/^[A-Z]{2}$/.test(x)))];
  const directorCountryScopes=isMainDirector(u)?countryCodes.map(code=>({scopeType:'country',scopeId:code,label:code})):isNationalDirector(u)?[{scopeType:'country',scopeId:'ET',label:'Ethiopia'}]:[];
  const hqScopes=!isCenterAccount(u)?Object.values(hqDepartmentAliases).map(a=>({scopeType:'hq',scopeId:a[0]})):[];
  const organizationScopes=isMainDirector(u)?[{scopeType:'organization',scopeId:'org'}]:[];
- const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...organizationScopes,...directorCountryScopes,...hqScopes,...ctx.centers.filter(c=>(!isCenterAccount(u)||ctx.own?.id===c.id)&&isRecordInNationalScope(u,{kind:'centers',scopeType:'center',scopeId:c.id,data:c},db)).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
+ const candidates=[{scopeType,scopeId},...(isDirector(u)?[{scopeType:'personal',scopeId:u.id}]:[]),...organizationScopes,...directorCountryScopes,...hqScopes,...[...ctx.centers.map(c=>({id:c.id,name:c.name,direction:c.direction,country:c.country})),...db.all('v11_records').filter(r=>r.kind==='centers'&&r.status!=='archived').map(r=>({id:r.id,name:r.data?.name,direction:r.data?.direction,country:r.data?.country})).filter(c=>c.name)].filter((c,i,a)=>a.findIndex(x=>x.id===c.id||x.name&&x.name===c.name)===i).filter(c=>(!isCenterAccount(u)||ctx.own?.id===c.id||sameUnit(u.center,c.name))&&isRecordInNationalScope(u,{kind:'centers',scopeType:'center',scopeId:c.id,data:c},db)).map(c=>({scopeType:'center',scopeId:ctx.own?.id===c.id?u.center:c.id,label:[c.direction,c.name].filter(Boolean).join(' — ')}))].filter(x=>x.scopeId);
  const createScopes=Object.fromEntries(V11_KINDS_LIST.map(k=>[k,candidates.filter((x,i,a)=>a.findIndex(y=>y.scopeType===x.scopeType&&y.scopeId===x.scopeId)===i&&canCreate(u,k,x.scopeType,x.scopeId,ctx))]));
  const allowedKinds=isDirector(u)?V11_KINDS_LIST.filter(k=>!!V11_KINDS[k]):V11_KINDS_LIST.filter(k=>createScopes[k].length);
  const visible=db.all('v11_records').filter(r=>canRead(u,r,db,ctx));
