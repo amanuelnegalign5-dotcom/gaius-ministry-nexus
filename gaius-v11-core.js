@@ -75,7 +75,6 @@ function canRead(u,r,db,ctx=null){
 }
 function canCreate(u,k,scopeType,scopeId,ctx=null,allowGrant=true){
  if(!active(u)||!V11_KINDS[k])return false;
- if(isNationalDirector(u)&&scopeType==='organization')return false;
  if(V11_KINDS[k].personalOnly)return isDirector(u)&&scopeType==='personal'&&scopeId===u.id;
  if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||allowGrant&&!!ctx&&ctx.record({kind:k,scopeType,scopeId,status:'draft'},'create');
  if(scopeType==='personal'){
@@ -370,7 +369,6 @@ export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
  if(!active(u)||!validScope(scopeType))return false;
  if(db&&!ctx)ctx=grantContext(db,u);
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,{kind:'documents',scopeType,scopeId},db))return false;
- if(isNationalDirector(u)&&scopeType==='organization')return false;
  if(scopeType==='personal')return scopeId===u.id&&(isDirector(u)||legacyPermission(u,'v11:upload_file'));
  if(scopeType==='country')return isMainDirector(u)||isNationalDirector(u)&&isEthiopia(scopeId)||!!db&&(ctx||grantContext(db,u)).record({kind:'documents',scopeType,scopeId,status:'draft'},'create');
  if(isDirector(u))return true;
@@ -383,10 +381,17 @@ export function canUploadFile(u,scopeType,scopeId,db=null,ctx=null){
 }
 function canReviewFile(db,u,f,ctx=grantContext(db,u)){
  if(!active(u)||f.status==='removed')return false;
+ if(f.scopeType==='personal'){
+  const owner=db?.one?.('users',f.ownerId);
+  if(owner&&isDirectorRole(owner))return false; // Director personal files are never reviewed by the counterpart.
+  if(!isDirector(u))return false;
+  if(isNationalDirector(u)&&owner&&!isEthiopianUserInDb(owner,db))return false;
+  return true;
+ }
  if(isMainDirector(u))return true;
  if(isNationalDirector(u)&&!isRecordInNationalScope(u,{...f,kind:'documents',data:f.data||{}},db))return false;
- if(isNationalDirector(u))return f.scopeType!=='personal'&&canReadFile(u,f,db,ctx);
- if(f.ownerId===u.id||f.scopeType==='personal'||!canReadFile(u,f,db,ctx))return false;
+ if(isNationalDirector(u))return true;
+ if(f.ownerId===u.id||!canReadFile(u,f,db,ctx))return false;
  return granted(u,'v11:approve')||ctx.record({kind:'documents',scopeType:f.scopeType,scopeId:f.scopeId,status:f.status==='pending'?'submitted':f.status},'approve');
 }
 export function approveFile(db,u,id,decision){
